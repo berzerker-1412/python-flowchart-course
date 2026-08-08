@@ -1,0 +1,961 @@
+<title>เขียนโค้ด อ่านผังงาน — คอร์ส Python เบื้องต้น</title>
+<style>
+  @font-face {
+    font-family: 'ui-fallback';
+    src: local('Segoe UI');
+  }
+
+  :root {
+    --bg: #eef1ec;
+    --surface: #ffffff;
+    --surface-2: #e3e9e0;
+    --ink: #182420;
+    --ink-dim: #56655c;
+    --ink-faint: #8a998f;
+    --border: #d3ddd0;
+    --accent: #1f6e57;
+    --accent-ink: #ffffff;
+    --accent-soft: #dcece4;
+    --decision: #b5540f;
+    --decision-soft: #f6e3d3;
+    --io: #2c5c8a;
+    --io-soft: #dbe7f1;
+    --success: #1f7a4a;
+    --error: #b3261e;
+    --error-soft: #f6dcda;
+    --code-bg: #101917;
+    --code-bg-2: #16221e;
+    --code-ink: #d8e8df;
+    --code-ink-dim: #7f978a;
+    --shadow: 0 1px 2px rgba(24,36,32,0.06), 0 8px 24px -12px rgba(24,36,32,0.18);
+
+    --font-heading: "Kanit", "Bai Jamjuree", "Sarabun", -apple-system, "Segoe UI", sans-serif;
+    --font-body: "Sarabun", "Noto Sans Thai", -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1513;
+      --surface: #141d1a;
+      --surface-2: #1a2521;
+      --ink: #e7efe9;
+      --ink-dim: #9db3a7;
+      --ink-faint: #667d71;
+      --border: #263832;
+      --accent: #55c49b;
+      --accent-ink: #06110c;
+      --accent-soft: #1b3229;
+      --decision: #e2924f;
+      --decision-soft: #33261a;
+      --io: #7fb0e0;
+      --io-soft: #1b2a38;
+      --success: #55c49b;
+      --error: #ea8880;
+      --error-soft: #33201f;
+      --code-bg: #0a0f0d;
+      --code-bg-2: #101815;
+      --code-ink: #cfe6db;
+      --code-ink-dim: #5f7669;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0e1513;
+    --surface: #141d1a;
+    --surface-2: #1a2521;
+    --ink: #e7efe9;
+    --ink-dim: #9db3a7;
+    --ink-faint: #667d71;
+    --border: #263832;
+    --accent: #55c49b;
+    --accent-ink: #06110c;
+    --accent-soft: #1b3229;
+    --decision: #e2924f;
+    --decision-soft: #33261a;
+    --io: #7fb0e0;
+    --io-soft: #1b2a38;
+    --success: #55c49b;
+    --error: #ea8880;
+    --error-soft: #33201f;
+    --code-bg: #0a0f0d;
+    --code-bg-2: #101815;
+    --code-ink: #cfe6db;
+    --code-ink-dim: #5f7669;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px -12px rgba(0,0,0,0.5);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.7;
+  }
+
+  h1, h2, h3 { font-family: var(--font-heading); text-wrap: balance; margin: 0; }
+
+  a { color: var(--accent); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0,1fr);
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- sidebar ---------- */
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 24px 18px 24px 24px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .sidebar {
+      position: static;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      padding: 16px;
+    }
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .brand-mark {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .brand-title {
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  .progress-track {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  .navlist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  @media (max-width: 900px) {
+    .navlist { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  }
+
+  .navlink {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--ink-dim);
+    font-size: 14px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+
+  .navlink:hover { background: var(--surface-2); color: var(--ink); }
+
+  .navlink.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    border-color: var(--accent);
+  }
+
+  .navlink .num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    color: var(--ink-faint);
+  }
+
+  .navlink.active .num { background: var(--accent); color: var(--accent-ink); }
+  .navlink.done .num { background: var(--success); color: var(--accent-ink); }
+  .navlink.done .num::after { content: "✓"; }
+  .navlink.done .num > span { display: none; }
+
+  .theme-toggle {
+    margin-top: auto;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+  }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- main ---------- */
+
+  main { min-width: 0; padding: 48px 40px 120px; }
+  @media (max-width: 900px) { main { padding: 28px 18px 90px; } }
+
+  .hero {
+    max-width: 640px;
+    margin-bottom: 56px;
+  }
+
+  .hero .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+
+  .hero h1 { font-size: 34px; font-weight: 600; margin-bottom: 14px; }
+  .hero p { color: var(--ink-dim); font-size: 16px; max-width: 60ch; }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    margin-top: 28px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .legend-item { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-dim); }
+  .legend-item svg { flex: none; }
+
+  section.lesson {
+    padding-top: 64px;
+    margin-top: -20px;
+    border-top: 1px solid var(--border);
+    scroll-margin-top: 20px;
+  }
+  section.lesson:first-of-type { border-top: none; }
+
+  .lesson-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
+  .lesson-num { font-family: var(--font-mono); font-size: 14px; color: var(--accent); }
+  .lesson-head h2 { font-size: 25px; font-weight: 600; }
+  .lesson-blurb { color: var(--ink-dim); max-width: 62ch; margin: 10px 0 28px; }
+
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (min-width: 980px) {
+    .panels { grid-template-columns: minmax(0,0.95fr) minmax(0,1.05fr); }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .flow-wrap { padding: 10px; overflow-x: auto; }
+  .flow-wrap svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+  .fc-shape { fill: var(--surface-2); stroke: var(--ink-faint); stroke-width: 1.4; }
+  .fc-start, .fc-end { fill: var(--accent-soft); stroke: var(--accent); }
+  .fc-process { fill: var(--surface-2); stroke: var(--ink-dim); }
+  .fc-io { fill: var(--io-soft); stroke: var(--io); }
+  .fc-decision { fill: var(--decision-soft); stroke: var(--decision); }
+  .fc-label { font-family: var(--font-mono); font-size: 11.5px; fill: var(--ink); }
+  .fc-node { cursor: pointer; outline: none; }
+  .fc-node:hover .fc-shape, .fc-node:focus-visible .fc-shape { stroke-width: 2.4; }
+  .fc-node.active .fc-shape { stroke-width: 3; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+  .fc-node.active .fc-start, .fc-node.active .fc-end { fill: var(--accent); }
+  .fc-node.active .fc-start .fc-label, .fc-node.active .fc-end .fc-label { fill: var(--accent-ink); }
+  .fc-edge { fill: none; stroke: var(--ink-faint); stroke-width: 1.4; }
+  .fc-edge-label-bg { fill: var(--surface); }
+  .fc-edge-label-text { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-dim); }
+
+  .code-panel pre {
+    margin: 0;
+    padding: 16px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.8;
+  }
+  .code-panel { background: var(--code-bg); }
+  .code-panel .panel-label { background: var(--code-bg-2); color: var(--code-ink-dim); border-bottom: 1px solid #ffffff14; }
+
+  .code-line { display: block; padding: 1px 8px; margin: 0 -8px; border-radius: 4px; cursor: pointer; white-space: pre; }
+  .code-line:hover { background: #ffffff0d; }
+  .code-line.active { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+
+  .tok-kw { color: #e2924f; }
+  .tok-str { color: #7fb0e0; }
+  .tok-num { color: #c99bdc; }
+  .tok-com { color: var(--code-ink-dim); font-style: italic; }
+  .tok-fn { color: #55c49b; }
+
+  .hint {
+    font-size: 13px;
+    color: var(--ink-faint);
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .quiz {
+    margin-top: 24px;
+    padding: 18px 20px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .quiz-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--decision); margin-bottom: 10px; }
+  .quiz-q { font-weight: 600; margin-bottom: 12px; }
+  .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+  .quiz-opt {
+    text-align: left;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .quiz-opt:hover:not(:disabled) { border-color: var(--accent); }
+  .quiz-opt.correct { background: color-mix(in srgb, var(--success) 16%, var(--surface)); border-color: var(--success); }
+  .quiz-opt.wrong { background: var(--error-soft); border-color: var(--error); }
+  .quiz-opt:disabled { cursor: default; opacity: 0.75; }
+  .quiz-feedback { margin-top: 12px; font-size: 14px; padding: 10px 12px; border-radius: 8px; display: none; }
+  .quiz-feedback.show { display: block; }
+  .quiz-feedback.ok { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+  .quiz-feedback.bad { background: var(--error-soft); color: var(--error); }
+
+  .closing {
+    margin-top: 72px;
+    padding-top: 40px;
+    border-top: 1px solid var(--border);
+    max-width: 62ch;
+  }
+  .closing h2 { font-size: 22px; margin-bottom: 10px; }
+  .closing p { color: var(--ink-dim); }
+  .closing ul { color: var(--ink-dim); padding-left: 20px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="layout">
+  <nav class="sidebar" aria-label="สารบัญบทเรียน">
+    <div class="brand">
+      <div class="brand-mark">PY // FLOWCHART</div>
+      <div class="brand-title">เขียนโค้ด อ่านผังงาน</div>
+    </div>
+    <div class="progress-row">
+      <span id="progress-count">0/9</span>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+    <ul class="navlist" id="navlist"></ul>
+    <button class="theme-toggle" id="theme-toggle" type="button">โหมดสี: ตามระบบ</button>
+  </nav>
+
+  <main>
+    <div class="hero">
+      <div class="eyebrow">คอร์สเบื้องต้น · 9 บท</div>
+      <h1>เรียน Python ผ่านผังงาน (Flowchart)</h1>
+      <p>ทุกบทมีสามส่วนคู่กัน: <strong>ผังงาน</strong>ที่แสดงลำดับการตัดสินใจ, <strong>โค้ด Python</strong> ที่ทำสิ่งเดียวกัน และ<strong>คำถามท้ายบท</strong>ให้ลองคิดตาม คลิกที่กล่องในผังงานเพื่อดูว่ามันตรงกับบรรทัดไหนในโค้ด</p>
+      <div class="legend" id="legend" aria-label="สัญลักษณ์ที่ใช้ในผังงาน"></div>
+    </div>
+
+    <div id="lessons"></div>
+
+    <div class="closing">
+      <h2>ไปต่อจากนี้</h2>
+      <p>เมื่อเข้าใจทั้ง 9 บทแล้ว ลองทำสิ่งเหล่านี้เพื่อฝึกฝนต่อ:</p>
+      <ul>
+        <li>วาดผังงานของโปรแกรมที่คุณเคยเขียนมาก่อน แล้วเทียบว่าตรงกับโค้ดจริงหรือไม่</li>
+        <li>ดัดแปลงเกมทายเลขในบทที่ 9 ให้จำกัดจำนวนครั้งในการทาย</li>
+        <li>ลองรวม list และ dictionary เข้าด้วยกัน เช่น เก็บรายชื่อนักเรียนพร้อมคะแนน</li>
+      </ul>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- syntax highlighter ---------------- */
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  var KEYWORDS = "def|return|if|elif|else|for|while|in|import|True|False|None|break|continue|and|or|not|is";
+  var BUILTINS = "print|input|int|str|float|len|range|type";
+  var TOKEN_RE = new RegExp(
+    "(#.*$)" +
+    "|([rRfF]?\"(?:[^\"\\\\]|\\\\.)*\"|[rRfF]?'(?:[^'\\\\]|\\\\.)*')" +
+    "|\\b(" + KEYWORDS + ")\\b" +
+    "|\\b(" + BUILTINS + ")\\b" +
+    "|\\b(\\d+\\.?\\d*)\\b",
+    "g"
+  );
+
+  function highlightLine(line) {
+    var esc = escapeHtml(line);
+    return esc.replace(TOKEN_RE, function (m, com, str, kw, fn, num) {
+      if (com) return '<span class="tok-com">' + com + '</span>';
+      if (str) return '<span class="tok-str">' + str + '</span>';
+      if (kw) return '<span class="tok-kw">' + kw + '</span>';
+      if (fn) return '<span class="tok-fn">' + fn + '</span>';
+      if (num) return '<span class="tok-num">' + num + '</span>';
+      return m;
+    });
+  }
+
+  function renderCode(code) {
+    return code.split("\n").map(function (line, i) {
+      var body = highlightLine(line);
+      return '<span class="code-line" data-line="' + i + '">' + (body.length ? body : " ") + "</span>";
+    }).join("\n");
+  }
+
+  /* ---------------- flowchart svg builder ---------------- */
+
+  function escXml(s) { return escapeHtml(String(s)); }
+
+  function nodeMarkup(n) {
+    var x = n.x, y = n.y, w = n.w, h = n.h, type = n.type;
+    var shape = "";
+    if (type === "start" || type === "end") {
+      shape = '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + (h / 2) + '" class="fc-shape fc-' + type + '"/>';
+    } else if (type === "process") {
+      shape = '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="6" class="fc-shape fc-process"/>';
+    } else if (type === "io") {
+      var s = 16;
+      shape = '<polygon points="' + (x - w / 2 + s) + ',' + (y - h / 2) + ' ' + (x + w / 2) + ',' + (y - h / 2) + ' ' + (x + w / 2 - s) + ',' + (y + h / 2) + ' ' + (x - w / 2) + ',' + (y + h / 2) + '" class="fc-shape fc-io"/>';
+    } else if (type === "decision") {
+      shape = '<polygon points="' + x + ',' + (y - h / 2) + ' ' + (x + w / 2) + ',' + y + ' ' + x + ',' + (y + h / 2) + ' ' + (x - w / 2) + ',' + y + '" class="fc-shape fc-decision"/>';
+    }
+    var lines = Array.isArray(n.text) ? n.text : [n.text];
+    var lh = 14.5;
+    var startDy = -((lines.length - 1) * lh) / 2;
+    var tspans = lines.map(function (t, i) {
+      return '<tspan x="' + x + '" dy="' + (i === 0 ? startDy : lh) + '">' + escXml(t) + '</tspan>';
+    }).join("");
+    var text = '<text x="' + x + '" y="' + y + '" text-anchor="middle" dominant-baseline="middle" class="fc-label">' + tspans + '</text>';
+    var lineAttr = n.line !== undefined ? ' data-line="' + (Array.isArray(n.line) ? n.line.join(",") : n.line) + '"' : "";
+    var label = lines.join(" ");
+    return '<g class="fc-node" tabindex="0" role="button" aria-label="' + escXml(label) + '"' + lineAttr + '>' + shape + text + "</g>";
+  }
+
+  function edgeMarkup(e, arrowId) {
+    var pts = e.points;
+    var d = pts.map(function (p, i) { return (i === 0 ? "M" : "L") + p[0] + " " + p[1]; }).join(" ");
+    var out = '<path d="' + d + '" class="fc-edge" marker-end="url(#' + arrowId + ')"/>';
+    if (e.label) {
+      var pos = e.labelPos || pts[Math.floor(pts.length / 2)];
+      var w = e.label.length * 7.5 + 10;
+      out += '<g>' +
+        '<rect x="' + (pos[0] - w / 2) + '" y="' + (pos[1] - 9) + '" width="' + w + '" height="16" rx="3" class="fc-edge-label-bg"/>' +
+        '<text x="' + pos[0] + '" y="' + (pos[1] + 3) + '" text-anchor="middle" class="fc-edge-label-text">' + escXml(e.label) + '</text>' +
+        '</g>';
+    }
+    return out;
+  }
+
+  function buildFlow(flow, arrowId, caption) {
+    var w = flow.w, h = flow.h;
+    var defs = '<defs><marker id="' + arrowId + '" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--ink-faint)"/></marker></defs>';
+    var edges = flow.edges.map(function (e) { return edgeMarkup(e, arrowId); }).join("");
+    var nodes = flow.nodes.map(nodeMarkup).join("");
+    return '<figure style="margin:0">' +
+      '<svg viewBox="0 0 ' + w + ' ' + h + '" role="group" aria-label="' + escXml(caption) + '">' + defs + edges + nodes + '</svg>' +
+      '<figcaption class="hint">คลิกกล่องในผังงาน หรือบรรทัดโค้ด เพื่อดูว่าตรงกับส่วนไหน</figcaption>' +
+      '</figure>';
+  }
+
+  /* ---------------- lesson data ---------------- */
+
+  var LESSONS = [
+    {
+      id: "variables", title: "ตัวแปรและชนิดข้อมูล",
+      blurb: "ตัวแปรคือชื่อที่ใช้เก็บค่า ส่วนชนิดข้อมูล (type) บอกว่าค่านั้นเป็นตัวเลข ข้อความ หรือค่าจริง/เท็จ",
+      code: 'name = "มะปราง"\nage = 16\nheight = 162.5\nis_student = True\nprint(name, age, height, is_student)\nprint(type(age))',
+      flow: { w: 380, h: 410, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 190, y: 120, w: 260, h: 56, text: ["กำหนดค่าตัวแปร", "name, age, height, is_student"], line: [0,1,2,3] },
+        { type: "io", x: 190, y: 220, w: 240, h: 50, text: ["แสดงผลตัวแปรทั้งหมด", "print(...)"], line: 4 },
+        { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["ตรวจชนิดข้อมูลของ age", "print(type(age))"], line: 5 },
+        { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,92]] },
+        { points: [[190,148],[190,195]] },
+        { points: [[190,245],[190,295]] },
+        { points: [[190,345],[190,370]] }
+      ]},
+      quiz: { q: "type(3.14) จะได้ผลลัพธ์เป็นชนิดใด?", options: ["int", "float", "str", "bool"], correct: 1,
+        explain: "3.14 มีจุดทศนิยม จึงเป็นชนิด float ส่วน int คือเลขจำนวนเต็มเท่านั้น" }
+    },
+    {
+      id: "io", title: "รับข้อมูลและแสดงผล",
+      blurb: "input() ใช้รับค่าจากผู้ใช้ ซึ่งได้ผลลัพธ์เป็นข้อความ (str) เสมอ ต้องแปลงชนิดเองถ้าต้องการตัวเลข",
+      code: 'name = input("ชื่อของคุณคือ: ")\nage = int(input("อายุ: "))\nprint(f"สวัสดี {name} อายุ {age} ปี")',
+      flow: { w: 380, h: 410, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "io", x: 190, y: 120, w: 240, h: 50, text: ["รับชื่อจากผู้ใช้", 'name = input(...)'], line: 0 },
+        { type: "io", x: 190, y: 220, w: 260, h: 50, text: ["รับอายุ แล้วแปลงเป็นตัวเลข", "age = int(input(...))"], line: 1 },
+        { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["แสดงข้อความทักทาย", 'print(f"...")'], line: 2 },
+        { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,92]] },
+        { points: [[190,148],[190,195]] },
+        { points: [[190,245],[190,295]] },
+        { points: [[190,345],[190,370]] }
+      ]},
+      quiz: { q: "ค่าที่ได้จาก input() มีชนิดข้อมูลใดเสมอ ก่อนแปลง?", options: ["int", "float", "str", "bool"], correct: 2,
+        explain: "input() คืนค่าเป็นข้อความ (str) เสมอ แม้ผู้ใช้จะพิมพ์ตัวเลขก็ตาม จึงต้องใช้ int()/float() แปลงเองถ้าจะเอาไปคำนวณ" }
+    },
+    {
+      id: "if", title: "เงื่อนไข if / elif / else",
+      blurb: "เงื่อนไขให้โปรแกรมเลือกเดินคนละเส้นทางตามค่าที่ตรวจสอบ ผังงานแทนด้วยรูปข้าวหลามตัด",
+      code: 'score = int(input("คะแนน: "))\nif score >= 80:\n    grade = "A"\nelif score >= 50:\n    grade = "ผ่าน"\nelse:\n    grade = "ตก"\nprint("ผลการเรียน:", grade)',
+      flow: { w: 380, h: 660, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "io", x: 190, y: 115, w: 220, h: 50, text: ["รับคะแนน", "score = int(input(...))"], line: 0 },
+        { type: "decision", x: 190, y: 225, w: 200, h: 80, text: ["คะแนน >= 80 ?"], line: 1 },
+        { type: "process", x: 310, y: 350, w: 150, h: 46, text: ['grade = "A"'], line: 2 },
+        { type: "decision", x: 190, y: 350, w: 200, h: 80, text: ["คะแนน >= 50 ?"], line: 3 },
+        { type: "process", x: 310, y: 475, w: 150, h: 46, text: ['grade = "ผ่าน"'], line: 4 },
+        { type: "process", x: 70, y: 475, w: 150, h: 46, text: ['grade = "ตก"'], line: 6 },
+        { type: "io", x: 190, y: 575, w: 230, h: 50, text: ["แสดงผลเกรด", "print(...)"], line: 7 },
+        { type: "end", x: 190, y: 645, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,90]] },
+        { points: [[190,140],[190,185]] },
+        { points: [[290,225],[335,225],[335,327]], label: "ใช่", labelPos: [318,222] },
+        { points: [[190,265],[190,310]], label: "ไม่", labelPos: [206,288] },
+        { points: [[290,350],[335,350],[335,452]], label: "ใช่", labelPos: [318,347] },
+        { points: [[90,350],[45,350],[45,452]], label: "ไม่", labelPos: [68,347] },
+        { points: [[310,373],[310,550],[190,550],[190,600]] },
+        { points: [[310,498],[310,550],[190,550],[190,600]] },
+        { points: [[70,498],[70,550],[190,550],[190,600]] },
+        { points: [[190,625],[190,625]] }
+      ]},
+      quiz: { q: "ถ้า score = 65 ผลลัพธ์ grade จะเป็นอะไร?", options: ["A", "ผ่าน", "ตก", "ไม่กำหนดค่า"], correct: 1,
+        explain: "65 ไม่ถึง 80 (เงื่อนไขแรกเท็จ) แต่ >= 50 (เงื่อนไข elif จริง) จึงได้ grade = \"ผ่าน\"" }
+    },
+    {
+      id: "for", title: "ลูป for",
+      blurb: "for วนซ้ำตามจำนวนรอบที่กำหนดไว้ล่วงหน้า เช่น ไล่ค่าทีละตัวใน range() จนครบ",
+      code: 'total = 0\nfor i in range(1, 6):\n    total += i\nprint("ผลรวม:", total)',
+      flow: { w: 380, h: 590, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 190, y: 115, w: 180, h: 46, text: ["total = 0"], line: 0 },
+        { type: "decision", x: 190, y: 235, w: 230, h: 84, text: ["ยังมีค่า i ถัดไป", "ใน range(1,6) หรือไม่?"], line: 1 },
+        { type: "process", x: 190, y: 375, w: 180, h: 46, text: ["total += i"], line: 2 },
+        { type: "io", x: 190, y: 475, w: 230, h: 50, text: ["แสดงผลรวม", "print(...)"], line: 3 },
+        { type: "end", x: 190, y: 545, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,92]] },
+        { points: [[190,138],[190,193]] },
+        { points: [[190,277],[190,352]], label: "ใช่", labelPos: [208,310] },
+        { points: [[275,375],[320,375],[320,235],[305,235]], label: "วนซ้ำ", labelPos: [320,305] },
+        { points: [[305,235],[350,235],[350,475],[295,475]], label: "ไม่", labelPos: [332,230] },
+        { points: [[190,500],[190,525]] }
+      ]},
+      quiz: { q: "range(1, 6) ให้ค่าตัวเลขชุดใด?", options: ["1,2,3,4,5,6", "1,2,3,4,5", "0,1,2,3,4,5", "2,3,4,5,6"], correct: 1,
+        explain: "range(1, 6) เริ่มที่ 1 และหยุดก่อนถึง 6 จึงได้ 1,2,3,4,5" }
+    },
+    {
+      id: "while", title: "ลูป while",
+      blurb: "while วนซ้ำ 'ตราบใดที่' เงื่อนไขยังเป็นจริง โดยไม่รู้ล่วงหน้าว่าจะวนกี่รอบ",
+      code: 'number = int(input("ทายเลข 1-10: "))\nguess = 0\nwhile guess != number:\n    guess = int(input("ทาย: "))\nprint("ทายถูกแล้ว!")',
+      flow: { w: 380, h: 660, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "io", x: 190, y: 115, w: 230, h: 50, text: ["รับเลขลับ", "number = int(input(...))"], line: 0 },
+        { type: "process", x: 190, y: 210, w: 170, h: 46, text: ["guess = 0"], line: 1 },
+        { type: "decision", x: 190, y: 320, w: 220, h: 80, text: ["guess != number ?"], line: 2 },
+        { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["รับค่าที่ทายใหม่", "guess = int(input(...))"], line: 3 },
+        { type: "io", x: 190, y: 550, w: 240, h: 50, text: ["แสดงข้อความ", 'print("ทายถูกแล้ว!")'], line: 4 },
+        { type: "end", x: 190, y: 620, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,90]] },
+        { points: [[190,140],[190,187]] },
+        { points: [[190,233],[190,280]] },
+        { points: [[190,360],[190,425]], label: "จริง", labelPos: [212,392] },
+        { points: [[300,450],[345,450],[345,320],[300,320]], label: "วนซ้ำ", labelPos: [345,385] },
+        { points: [[300,320],[355,320],[355,550],[300,550]], label: "เท็จ", labelPos: [332,315] },
+        { points: [[190,575],[190,600]] }
+      ]},
+      quiz: { q: "ถ้าเงื่อนไขของ while เป็นเท็จตั้งแต่รอบแรก จะเกิดอะไรขึ้น?", options: ["วนซ้ำ 1 ครั้งเสมอ", "โปรแกรมค้าง", "ไม่เข้าลูปเลยแม้แต่ครั้งเดียว", "เกิด error"], correct: 2,
+        explain: "while ตรวจเงื่อนไขก่อนเข้าลูปทุกครั้ง ถ้าเท็จตั้งแต่แรกก็จะข้ามลูปไปทำงานส่วนถัดไปทันที" }
+    },
+    {
+      id: "function", title: "ฟังก์ชัน (Function)",
+      blurb: "ฟังก์ชันคือชุดคำสั่งที่ตั้งชื่อไว้ใช้ซ้ำได้ เมื่อถูกเรียก โปรแกรมจะกระโดดเข้าไปทำงานข้างในแล้ว 'return' ค่ากลับมา",
+      code: 'def bmi(weight, height):\n    return weight / (height ** 2)\n\nresult = bmi(50, 1.6)\nprint(f"BMI = {result:.2f}")',
+      flow: { w: 380, h: 490, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 190, y: 115, w: 200, h: 50, text: ["เรียกใช้ฟังก์ชัน", "result = bmi(50, 1.6)"], line: 3 },
+        { type: "process", x: 190, y: 215, w: 260, h: 56, text: ["เข้าสู่ def bmi(weight, height)", "weight=50, height=1.6"], line: 0 },
+        { type: "process", x: 190, y: 320, w: 240, h: 50, text: ["คำนวณและ return", "weight / (height ** 2)"], line: 1 },
+        { type: "io", x: 190, y: 415, w: 230, h: 50, text: ["แสดงค่า BMI", "print(f\"...\")"], line: 4 },
+        { type: "end", x: 190, y: 465, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,90]] },
+        { points: [[190,140],[190,187]], label: "เรียก", labelPos: [225,163] },
+        { points: [[190,243],[190,295]] },
+        { points: [[190,345],[190,390]], label: "return", labelPos: [230,368] },
+        { points: [[190,440],[190,445]] }
+      ]},
+      quiz: { q: "return ในฟังก์ชันทำหน้าที่อะไร?", options: ["แสดงผลบนหน้าจอ", "ส่งค่ากลับไปยังจุดที่เรียกฟังก์ชัน", "หยุดโปรแกรมทั้งหมด", "รับค่าจากผู้ใช้"], correct: 1,
+        explain: "return ส่งค่าออกจากฟังก์ชันกลับไปให้ตัวแปรหรือส่วนที่เรียกใช้ฟังก์ชันนั้น เช่น result ในตัวอย่างนี้" }
+    },
+    {
+      id: "list", title: "List (ลิสต์)",
+      blurb: "list เก็บค่าหลายค่าเรียงกันในตัวแปรเดียว เพิ่ม/ลบสมาชิกได้ และวนอ่านทีละตัวด้วย for",
+      code: 'fruits = ["แอปเปิล", "กล้วย", "ส้ม"]\nfruits.append("มะม่วง")\nfor fruit in fruits:\n    print(fruit)',
+      flow: { w: 380, h: 540, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 190, y: 115, w: 220, h: 46, text: ["สร้างลิสต์ fruits"], line: 0 },
+        { type: "process", x: 190, y: 205, w: 240, h: 50, text: ["เพิ่มสมาชิกใหม่", 'fruits.append("มะม่วง")'], line: 1 },
+        { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีสมาชิกเหลือ", "ใน fruits หรือไม่?"], line: 2 },
+        { type: "io", x: 190, y: 450, w: 220, h: 50, text: ["แสดงสมาชิก", "print(fruit)"], line: 3 },
+        { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,92]] },
+        { points: [[190,138],[190,180]] },
+        { points: [[190,228],[190,278]] },
+        { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
+        { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
+        { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
+      ]},
+      quiz: { q: "หลังรัน fruits.append(\"มะม่วง\") ลิสต์ fruits มีสมาชิกกี่ตัว?", options: ["3", "4", "1", "0"], correct: 1,
+        explain: "เริ่มมี 3 ตัว (แอปเปิล, กล้วย, ส้ม) แล้ว append เพิ่มมะม่วงเข้าไปอีก 1 ตัว รวมเป็น 4" }
+    },
+    {
+      id: "dict", title: "Dictionary (ดิกชันนารี)",
+      blurb: "dictionary เก็บค่าเป็นคู่ key-value ค้นหาค่าด้วยชื่อ key แทนที่จะใช้ตำแหน่งลำดับแบบ list",
+      code: 'student = {"name": "ปราง", "age": 16, "grade": "A"}\nstudent["age"] = 17\nfor key, value in student.items():\n    print(key, ":", value)',
+      flow: { w: 380, h: 540, nodes: [
+        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 190, y: 115, w: 250, h: 50, text: ["สร้าง dictionary student"], line: 0 },
+        { type: "process", x: 190, y: 205, w: 230, h: 50, text: ["แก้ไขค่า", 'student["age"] = 17'], line: 1 },
+        { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีคู่ key-value", "เหลือหรือไม่?"], line: 2 },
+        { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["แสดง key และ value", "print(key, ':', value)"], line: 3 },
+        { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
+      ], edges: [
+        { points: [[190,50],[190,90]] },
+        { points: [[190,140],[190,180]] },
+        { points: [[190,230],[190,278]] },
+        { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
+        { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
+        { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
+      ]},
+      quiz: { q: "student[\"age\"] = 17 ทำอะไรกับ dictionary?", options: ["เพิ่มคู่ key ใหม่ชื่อ 17", "ลบ key age ทิ้ง", "แก้ไขค่าของ key age ที่มีอยู่แล้วให้เป็น 17", "เกิด error เพราะ age มีอยู่แล้ว"], correct: 2,
+        explain: "เมื่อ key นั้นมีอยู่แล้วใน dictionary การกำหนดค่าใหม่จะเป็นการแก้ไขค่าเดิม ไม่ใช่การสร้าง key ซ้ำ" }
+    },
+    {
+      id: "project", title: "โปรเจกต์จบคอร์ส: เกมทายเลข",
+      blurb: "รวมทุกอย่างที่เรียนมาเข้าด้วยกัน: import, while, if/elif/else และตัวแปร เพื่อสร้างเกมทายเลขง่ายๆ",
+      code: 'import random\nsecret = random.randint(1, 20)\nattempts = 0\nwhile True:\n    guess = int(input("ทายเลข 1-20: "))\n    attempts += 1\n    if guess == secret:\n        print(f"ถูกต้อง! ใช้ {attempts} ครั้ง")\n        break\n    elif guess < secret:\n        print("ทายต่ำไป")\n    else:\n        print("ทายสูงไป")',
+      flow: { w: 480, h: 840, nodes: [
+        { type: "start", x: 220, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+        { type: "process", x: 220, y: 115, w: 260, h: 50, text: ["สุ่มเลขลับ 1-20", "secret = random.randint(1,20)"], line: [0,1] },
+        { type: "process", x: 220, y: 205, w: 190, h: 46, text: ["attempts = 0"], line: 2 },
+        { type: "io", x: 220, y: 300, w: 240, h: 50, text: ["รับค่าที่ทาย", "guess = int(input(...))"], line: 4 },
+        { type: "process", x: 220, y: 390, w: 190, h: 46, text: ["attempts += 1"], line: 5 },
+        { type: "decision", x: 220, y: 490, w: 210, h: 78, text: ["guess == secret ?"], line: 6 },
+        { type: "io", x: 380, y: 590, w: 190, h: 54, text: ["แสดงผลถูกต้อง", "print(f\"ถูกต้อง!...\")"], line: 7 },
+        { type: "end", x: 380, y: 675, w: 140, h: 40, text: "จบ", line: 8 },
+        { type: "decision", x: 220, y: 610, w: 210, h: 78, text: ["guess < secret ?"], line: 9 },
+        { type: "io", x: 90, y: 730, w: 160, h: 50, text: ["ทายต่ำไป"], line: 10 },
+        { type: "io", x: 380, y: 730, w: 150, h: 50, text: ["ทายสูงไป"], line: 12 }
+      ], edges: [
+        { points: [[220,50],[220,90]] },
+        { points: [[220,140],[220,182]] },
+        { points: [[220,228],[220,275]] },
+        { points: [[220,325],[220,367]] },
+        { points: [[220,413],[220,451]] },
+        { points: [[325,490],[380,490],[380,563]], label: "ใช่", labelPos: [360,485] },
+        { points: [[380,617],[380,655]] },
+        { points: [[220,529],[220,571]], label: "ไม่", labelPos: [237,552] },
+        { points: [[115,610],[90,610],[90,705]], label: "ใช่", labelPos: [103,605] },
+        { points: [[325,610],[430,610],[430,690],[380,690],[380,703]], label: "ไม่", labelPos: [378,605] },
+        { points: [[90,755],[90,800],[220,800],[220,325]], label: "กลับไปทายใหม่", labelPos: [155,800] },
+        { points: [[380,755],[380,800],[220,800],[220,325]] }
+      ]},
+      quiz: { q: "โปรแกรมจะออกจากลูป while True ได้อย่างไร?", options: ["เมื่อ attempts ครบ 20 ครั้ง", "เมื่อ guess เท่ากับ secret แล้วเจอ break", "เมื่อผู้ใช้กด Ctrl+C เท่านั้น", "หลังผ่านไป 1 นาที"], correct: 1,
+        explain: "while True วนซ้ำไม่จบเอง ต้องมี break ในเงื่อนไข guess == secret เพื่อหลุดออกจากลูป" }
+    }
+  ];
+
+  /* ---------------- render ---------------- */
+
+  var navlist = document.getElementById("navlist");
+  var lessonsRoot = document.getElementById("lessons");
+  var legendRoot = document.getElementById("legend");
+
+  legendRoot.innerHTML = [
+    { type: "start", label: "เริ่มต้น / จบ" },
+    { type: "process", label: "ประมวลผล / กำหนดค่า" },
+    { type: "io", label: "รับข้อมูล / แสดงผล" },
+    { type: "decision", label: "เงื่อนไข (ตัดสินใจ)" }
+  ].map(function (item, i) {
+    var svg;
+    if (item.type === "start") svg = '<svg width="60" height="28" viewBox="0 0 60 28"><rect x="4" y="4" width="52" height="20" rx="10" class="fc-shape fc-start"/></svg>';
+    else if (item.type === "process") svg = '<svg width="60" height="28" viewBox="0 0 60 28"><rect x="4" y="4" width="52" height="20" rx="4" class="fc-shape fc-process"/></svg>';
+    else if (item.type === "io") svg = '<svg width="60" height="28" viewBox="0 0 60 28"><polygon points="14,4 56,4 46,24 4,24" class="fc-shape fc-io"/></svg>';
+    else svg = '<svg width="60" height="28" viewBox="0 0 60 28"><polygon points="30,3 57,14 30,25 3,14" class="fc-shape fc-decision"/></svg>';
+    return '<span class="legend-item">' + svg + '<span>' + item.label + '</span></span>';
+  }).join("");
+
+  LESSONS.forEach(function (lesson, idx) {
+    var n = idx + 1;
+
+    var li = document.createElement("li");
+    li.innerHTML = '<a class="navlink" href="#lesson-' + lesson.id + '" data-idx="' + idx + '"><span class="num"><span>' + n + '</span></span><span>' + lesson.title + '</span></a>';
+    navlist.appendChild(li);
+
+    var section = document.createElement("section");
+    section.className = "lesson";
+    section.id = "lesson-" + lesson.id;
+
+    var caption = "ผังงานบทที่ " + n + ": " + lesson.title;
+
+    section.innerHTML =
+      '<div class="lesson-head"><span class="lesson-num">0' + n + '</span><h2>' + lesson.title + '</h2></div>' +
+      '<p class="lesson-blurb">' + lesson.blurb + '</p>' +
+      '<div class="panels">' +
+        '<div class="panel"><div class="panel-label">ผังงาน</div><div class="flow-wrap">' + buildFlow(lesson.flow, "arrow-" + lesson.id, caption) + '</div></div>' +
+        '<div class="panel code-panel"><div class="panel-label">code.py</div><pre><code>' + renderCode(lesson.code) + '</code></pre></div>' +
+      '</div>' +
+      '<div class="quiz" data-lesson="' + lesson.id + '">' +
+        '<div class="quiz-label">ลองคิดดู</div>' +
+        '<div class="quiz-q">' + lesson.quiz.q + '</div>' +
+        '<div class="quiz-options"></div>' +
+        '<div class="quiz-feedback"></div>' +
+      '</div>';
+
+    lessonsRoot.appendChild(section);
+
+    var optsRoot = section.querySelector(".quiz-options");
+    lesson.quiz.options.forEach(function (opt, oi) {
+      var btn = document.createElement("button");
+      btn.className = "quiz-opt";
+      btn.type = "button";
+      btn.textContent = opt;
+      btn.addEventListener("click", function () {
+        var allBtns = optsRoot.querySelectorAll(".quiz-opt");
+        allBtns.forEach(function (b) { b.disabled = true; });
+        var feedback = section.querySelector(".quiz-feedback");
+        var isCorrect = oi === lesson.quiz.correct;
+        if (isCorrect) {
+          btn.classList.add("correct");
+          feedback.className = "quiz-feedback show ok";
+          feedback.textContent = "ถูกต้อง — " + lesson.quiz.explain;
+          markDone(idx);
+        } else {
+          btn.classList.add("wrong");
+          allBtns[lesson.quiz.correct].classList.add("correct");
+          feedback.className = "quiz-feedback show bad";
+          feedback.textContent = "ยังไม่ถูก — " + lesson.quiz.explain;
+        }
+      });
+      optsRoot.appendChild(btn);
+    });
+
+    /* sync flow <-> code */
+    var svgEl = section.querySelector(".flow-wrap svg");
+    var codeLines = section.querySelectorAll(".code-line");
+
+    function clearActive() {
+      svgEl.querySelectorAll(".fc-node.active").forEach(function (g) { g.classList.remove("active"); });
+      codeLines.forEach(function (l) { l.classList.remove("active"); });
+    }
+
+    function activateLine(lineSpec) {
+      var lines = String(lineSpec).split(",").map(function (s) { return s.trim(); });
+      codeLines.forEach(function (l) {
+        if (lines.indexOf(l.getAttribute("data-line")) !== -1) l.classList.add("active");
+      });
+    }
+
+    function activateNodesForLine(lineIdx) {
+      svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
+        var spec = g.getAttribute("data-line").split(",");
+        if (spec.indexOf(String(lineIdx)) !== -1) g.classList.add("active");
+      });
+    }
+
+    svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
+      function trigger() {
+        clearActive();
+        g.classList.add("active");
+        activateLine(g.getAttribute("data-line"));
+      }
+      g.addEventListener("click", trigger);
+      g.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trigger(); }
+      });
+    });
+
+    codeLines.forEach(function (l) {
+      l.addEventListener("click", function () {
+        clearActive();
+        l.classList.add("active");
+        activateNodesForLine(l.getAttribute("data-line"));
+      });
+    });
+  });
+
+  /* ---------------- progress ---------------- */
+
+  var STORAGE_KEY = "py-flowchart-course-progress-v1";
+  var done = {};
+  try { done = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) { done = {}; }
+
+  function updateProgressUI() {
+    var count = Object.keys(done).filter(function (k) { return done[k]; }).length;
+    document.getElementById("progress-count").textContent = count + "/" + LESSONS.length;
+    document.getElementById("progress-fill").style.width = Math.round((count / LESSONS.length) * 100) + "%";
+    LESSONS.forEach(function (lesson, idx) {
+      var link = navlist.querySelectorAll(".navlink")[idx];
+      link.classList.toggle("done", !!done[lesson.id]);
+    });
+  }
+
+  function markDone(idx) {
+    done[LESSONS[idx].id] = true;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(done)); } catch (e) {}
+    updateProgressUI();
+  }
+
+  updateProgressUI();
+
+  /* ---------------- scroll spy ---------------- */
+
+  var navlinks = Array.prototype.slice.call(navlist.querySelectorAll(".navlink"));
+  var sections = navlinks.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); });
+
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var idx = sections.indexOf(entry.target);
+      navlinks.forEach(function (a, i) { a.classList.toggle("active", i === idx); });
+    });
+  }, { rootMargin: "-20% 0px -70% 0px", threshold: 0 });
+
+  sections.forEach(function (s) { if (s) observer.observe(s); });
+
+  navlinks.forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      var target = document.getElementById(a.getAttribute("href").slice(1));
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  /* ---------------- theme toggle ---------------- */
+
+  var themeBtn = document.getElementById("theme-toggle");
+  var THEME_KEY = "py-flowchart-course-theme";
+  var states = ["system", "light", "dark"];
+  var labels = { system: "โหมดสี: ตามระบบ", light: "โหมดสี: สว่าง", dark: "โหมดสี: มืด" };
+  var current = "system";
+  try { current = localStorage.getItem(THEME_KEY) || "system"; } catch (e) {}
+
+  function applyTheme() {
+    if (current === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", current);
+    themeBtn.textContent = labels[current];
+  }
+  applyTheme();
+
+  themeBtn.addEventListener("click", function () {
+    current = states[(states.indexOf(current) + 1) % states.length];
+    try { localStorage.setItem(THEME_KEY, current); } catch (e) {}
+    applyTheme();
+  });
+})();
+</script>
