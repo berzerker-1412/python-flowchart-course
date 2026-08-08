@@ -299,6 +299,9 @@
   .lesson-head h2 { font-size: 25px; font-weight: 600; }
   .lesson-blurb { color: var(--ink-dim); max-width: 62ch; margin: 10px 0 28px; }
 
+  .example + .example { margin-top: 48px; padding-top: 40px; border-top: 1px dashed var(--border); }
+  .example-title { font-size: 17px; font-weight: 600; margin: 0 0 16px; color: var(--ink); }
+
   .panels {
     display: grid;
     grid-template-columns: 1fr;
@@ -554,219 +557,726 @@
       '</figure>';
   }
 
+  /* ---------------- auto-layout engine (nested if / loop) ---------------- */
+
+  function sizeFor(type, text) {
+    var lines = Array.isArray(text) ? text : [text];
+    var maxLen = lines.reduce(function (m, l) { return Math.max(m, String(l).length); }, 0);
+    if (type === "decision") {
+      return { w: Math.max(170, Math.min(260, maxLen * 9 + 40)), h: 62 + (lines.length - 1) * 22 };
+    }
+    if (type === "io") {
+      return { w: Math.max(170, Math.min(290, maxLen * 8.6 + 56)), h: 40 + (lines.length - 1) * 20 };
+    }
+    if (type === "start" || type === "end") return { w: 140, h: 40 };
+    return { w: Math.max(150, Math.min(290, maxLen * 8.6 + 40)), h: 38 + (lines.length - 1) * 20 };
+  }
+
+  var AUTO_GAP = 34;
+  var BRANCH_DX = 190;
+
+  function layoutChain(steps, x, yTop, nodes, edges) {
+    var cursorY = yTop;
+    var prevExit = null;
+    steps.forEach(function (step) {
+      if (step.type === "if") {
+        var dsize = sizeFor("decision", step.text);
+        var dCenterY = cursorY + dsize.h / 2;
+        nodes.push({ type: "decision", x: x, y: dCenterY, w: dsize.w, h: dsize.h, text: step.text, line: step.line });
+        if (prevExit) edges.push({ points: [[prevExit.x, prevExit.y], [x, dCenterY - dsize.h / 2]] });
+        var afterY = dCenterY + dsize.h / 2 + AUTO_GAP;
+
+        var thenX = x + BRANCH_DX;
+        var thenNodes = [], thenEdges = [];
+        edges.push({ points: [[x + dsize.w / 2, dCenterY], [thenX, dCenterY], [thenX, afterY]], label: step.thenLabel || "ใช่" });
+        var thenExitY = layoutChain(step.then, thenX, afterY, thenNodes, thenEdges).y;
+        nodes.push.apply(nodes, thenNodes);
+        edges.push.apply(edges, thenEdges);
+
+        var elseExitY;
+        if (step.else) {
+          var elseStartY = Math.max(afterY, thenExitY + AUTO_GAP);
+          edges.push({ points: [[x, dCenterY + dsize.h / 2], [x, elseStartY]], label: step.elseLabel || "ไม่" });
+          var elseNodes = [], elseEdges = [];
+          elseExitY = layoutChain(step.else, x, elseStartY, elseNodes, elseEdges).y;
+          nodes.push.apply(nodes, elseNodes);
+          edges.push.apply(edges, elseEdges);
+        } else {
+          elseExitY = afterY;
+        }
+
+        var mergeY = Math.max(thenExitY, elseExitY) + AUTO_GAP;
+        edges.push({ points: [[thenX, thenExitY], [thenX, mergeY], [x, mergeY]] });
+        if (step.else) {
+          edges.push({ points: [[x, elseExitY], [x, mergeY]] });
+        } else {
+          edges.push({ points: [[x, dCenterY + dsize.h / 2], [x, mergeY]], label: step.elseLabel || "ไม่" });
+        }
+        cursorY = mergeY;
+        prevExit = { x: x, y: mergeY };
+      } else if (step.type === "loop") {
+        var lsize = sizeFor("decision", step.text);
+        var lCenterY = cursorY + lsize.h / 2;
+        nodes.push({ type: "decision", x: x, y: lCenterY, w: lsize.w, h: lsize.h, text: step.text, line: step.line });
+        if (prevExit) edges.push({ points: [[prevExit.x, prevExit.y], [x, lCenterY - lsize.h / 2]] });
+        var bodyTopY = lCenterY + lsize.h / 2 + AUTO_GAP;
+        var bodyNodes = [], bodyEdges = [];
+        var bodyExitY = layoutChain(step.body, x, bodyTopY, bodyNodes, bodyEdges).y;
+        edges.push({ points: [[x, lCenterY + lsize.h / 2], [x, bodyTopY]], label: step.enterLabel || "ใช่" });
+        nodes.push.apply(nodes, bodyNodes);
+        edges.push.apply(edges, bodyEdges);
+
+        var bodyMaxRight = x + lsize.w / 2 + 40;
+        bodyNodes.forEach(function (n) { bodyMaxRight = Math.max(bodyMaxRight, n.x + n.w / 2 + 40); });
+        var loopBackX = bodyMaxRight + 30;
+        var exitChannelX = loopBackX + 50;
+        edges.push({ points: [[x, bodyExitY], [loopBackX, bodyExitY], [loopBackX, lCenterY], [x + lsize.w / 2, lCenterY]], label: step.loopLabel || "วนซ้ำ" });
+
+        var exitY = bodyExitY + AUTO_GAP;
+        edges.push({ points: [[x + lsize.w / 2, lCenterY], [exitChannelX, lCenterY], [exitChannelX, exitY], [x, exitY]], label: step.exitLabel || "ไม่" });
+
+        cursorY = exitY;
+        prevExit = { x: x, y: exitY };
+      } else {
+        var sz = sizeFor(step.type, step.text);
+        var centerY = cursorY + sz.h / 2;
+        nodes.push({ type: step.type, x: x, y: centerY, w: sz.w, h: sz.h, text: step.text, line: step.line });
+        if (prevExit) edges.push({ points: [[prevExit.x, prevExit.y], [x, centerY - sz.h / 2]] });
+        var bottomY = centerY + sz.h / 2;
+        cursorY = bottomY + AUTO_GAP;
+        prevExit = { x: x, y: bottomY };
+      }
+    });
+    return { y: prevExit ? prevExit.y : yTop, x: x };
+  }
+
+  function layoutFlow(steps) {
+    var nodes = [], edges = [];
+    var res = layoutChain(steps, 200, 10, nodes, edges);
+    var maxRight = 240;
+    nodes.forEach(function (n) { maxRight = Math.max(maxRight, n.x + n.w / 2); });
+    edges.forEach(function (e) { e.points.forEach(function (p) { maxRight = Math.max(maxRight, p[0]); }); });
+    return { w: maxRight + 30, h: res.y + 20, nodes: nodes, edges: edges };
+  }
+
   /* ---------------- lesson data ---------------- */
 
   var LESSONS = [
     {
       id: "variables", title: "ตัวแปรและชนิดข้อมูล",
       blurb: "ตัวแปรคือชื่อที่ใช้เก็บค่า ส่วนชนิดข้อมูล (type) บอกว่าค่านั้นเป็นตัวเลข ข้อความ หรือค่าจริง/เท็จ",
-      code: 'name = "มะปราง"\nage = 16\nheight = 162.5\nis_student = True\nprint(name, age, height, is_student)\nprint(type(age))',
-      flow: { w: 380, h: 410, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 190, y: 120, w: 260, h: 56, text: ["กำหนดค่าตัวแปร", "name, age, height, is_student"], line: [0,1,2,3] },
-        { type: "io", x: 190, y: 220, w: 240, h: 50, text: ["แสดงผลตัวแปรทั้งหมด", "print(...)"], line: 4 },
-        { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["ตรวจชนิดข้อมูลของ age", "print(type(age))"], line: 5 },
-        { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,92]] },
-        { points: [[190,148],[190,195]] },
-        { points: [[190,245],[190,295]] },
-        { points: [[190,345],[190,370]] }
-      ]},
-      quiz: { q: "type(3.14) จะได้ผลลัพธ์เป็นชนิดใด?", options: ["int", "float", "str", "bool"], correct: 1,
-        explain: "3.14 มีจุดทศนิยม จึงเป็นชนิด float ส่วน int คือเลขจำนวนเต็มเท่านั้น" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: กำหนดค่าตัวแปรหลายชนิด",
+          code: 'name = "มะปราง"\nage = 16\nheight = 162.5\nis_student = True\nprint(name, age, height, is_student)\nprint(type(age))',
+          flow: { w: 380, h: 410, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 190, y: 120, w: 260, h: 56, text: ["กำหนดค่าตัวแปร", "name, age, height, is_student"], line: [0,1,2,3] },
+            { type: "io", x: 190, y: 220, w: 240, h: 50, text: ["แสดงผลตัวแปรทั้งหมด", "print(...)"], line: 4 },
+            { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["ตรวจชนิดข้อมูลของ age", "print(type(age))"], line: 5 },
+            { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,92]] },
+            { points: [[190,148],[190,195]] },
+            { points: [[190,245],[190,295]] },
+            { points: [[190,345],[190,370]] }
+          ]},
+          quiz: { q: "type(3.14) จะได้ผลลัพธ์เป็นชนิดใด?", options: ["int", "float", "str", "bool"], correct: 1,
+            explain: "3.14 มีจุดทศนิยม จึงเป็นชนิด float ส่วน int คือเลขจำนวนเต็มเท่านั้น" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: แปลงชนิดข้อมูลด้วยฟังก์ชัน",
+          code: 'text_num = "25"\nnum = int(text_num)\npi_text = "3.14"\npi = float(pi_text)\ntotal = num + pi\nprint(total, type(total))',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["กำหนด text_num (str)", 'text_num = "25"'], line: 0 },
+            { type: "process", text: ["แปลงเป็น int", "num = int(text_num)"], line: 1 },
+            { type: "process", text: ["กำหนด pi_text (str)", 'pi_text = "3.14"'], line: 2 },
+            { type: "process", text: ["แปลงเป็น float", "pi = float(pi_text)"], line: 3 },
+            { type: "process", text: ["รวมค่า", "total = num + pi"], line: 4 },
+            { type: "io", text: ["แสดงค่าและชนิดข้อมูล", "print(total, type(total))"], line: 5 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "total มีชนิดข้อมูลใด หลังบวก int กับ float?", options: ["int", "float", "str", "bool"], correct: 1,
+            explain: "เมื่อบวก int กับ float ผลลัพธ์จะถูกเลื่อนขึ้นเป็น float โดยอัตโนมัติ" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: if ซ้อน if — ตรวจชนิดและค่าของตัวเลข",
+          code: 'num = float(input("กรอกตัวเลข: "))\nif num >= 0:\n    if num == int(num):\n        result = "จำนวนเต็มบวก"\n    else:\n        result = "ทศนิยมบวก"\nelse:\n    result = "ติดลบ"\nprint(result)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "io", text: ["รับตัวเลข (แปลงเป็น float)"], line: 0 },
+            { type: "if", text: ["num >= 0 ?"], line: 1,
+              then: [
+                { type: "if", text: ["num == int(num) ?"], line: 2,
+                  then: [ { type: "process", text: ['result = "จำนวนเต็มบวก"'], line: 3 } ],
+                  else: [ { type: "process", text: ['result = "ทศนิยมบวก"'], line: 5 } ]
+                }
+              ],
+              else: [ { type: "process", text: ['result = "ติดลบ"'], line: 7 } ]
+            },
+            { type: "io", text: ["แสดงผลลัพธ์"], line: 8 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้าผู้ใช้ป้อน 4.0 ผลลัพธ์ result คืออะไร?", options: ["จำนวนเต็มบวก", "ทศนิยมบวก", "ติดลบ", "error"], correct: 0,
+            explain: "4.0 >= 0 จริง แล้ว 4.0 == int(4.0) ก็จริงด้วย (เพราะ int(4.0)=4) จึงได้ผลเป็น 'จำนวนเต็มบวก'" }
+        }
+      ]
     },
     {
       id: "io", title: "รับข้อมูลและแสดงผล",
       blurb: "input() ใช้รับค่าจากผู้ใช้ ซึ่งได้ผลลัพธ์เป็นข้อความ (str) เสมอ ต้องแปลงชนิดเองถ้าต้องการตัวเลข",
-      code: 'name = input("ชื่อของคุณคือ: ")\nage = int(input("อายุ: "))\nprint(f"สวัสดี {name} อายุ {age} ปี")',
-      flow: { w: 380, h: 410, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "io", x: 190, y: 120, w: 240, h: 50, text: ["รับชื่อจากผู้ใช้", 'name = input(...)'], line: 0 },
-        { type: "io", x: 190, y: 220, w: 260, h: 50, text: ["รับอายุ แล้วแปลงเป็นตัวเลข", "age = int(input(...))"], line: 1 },
-        { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["แสดงข้อความทักทาย", 'print(f"...")'], line: 2 },
-        { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,92]] },
-        { points: [[190,148],[190,195]] },
-        { points: [[190,245],[190,295]] },
-        { points: [[190,345],[190,370]] }
-      ]},
-      quiz: { q: "ค่าที่ได้จาก input() มีชนิดข้อมูลใดเสมอ ก่อนแปลง?", options: ["int", "float", "str", "bool"], correct: 2,
-        explain: "input() คืนค่าเป็นข้อความ (str) เสมอ แม้ผู้ใช้จะพิมพ์ตัวเลขก็ตาม จึงต้องใช้ int()/float() แปลงเองถ้าจะเอาไปคำนวณ" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: รับชื่อและอายุ",
+          code: 'name = input("ชื่อของคุณคือ: ")\nage = int(input("อายุ: "))\nprint(f"สวัสดี {name} อายุ {age} ปี")',
+          flow: { w: 380, h: 410, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "io", x: 190, y: 120, w: 240, h: 50, text: ["รับชื่อจากผู้ใช้", 'name = input(...)'], line: 0 },
+            { type: "io", x: 190, y: 220, w: 260, h: 50, text: ["รับอายุ แล้วแปลงเป็นตัวเลข", "age = int(input(...))"], line: 1 },
+            { type: "io", x: 190, y: 320, w: 240, h: 50, text: ["แสดงข้อความทักทาย", 'print(f"...")'], line: 2 },
+            { type: "end", x: 190, y: 390, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,92]] },
+            { points: [[190,148],[190,195]] },
+            { points: [[190,245],[190,295]] },
+            { points: [[190,345],[190,370]] }
+          ]},
+          quiz: { q: "ค่าที่ได้จาก input() มีชนิดข้อมูลใดเสมอ ก่อนแปลง?", options: ["int", "float", "str", "bool"], correct: 2,
+            explain: "input() คืนค่าเป็นข้อความ (str) เสมอ แม้ผู้ใช้จะพิมพ์ตัวเลขก็ตาม จึงต้องใช้ int()/float() แปลงเองถ้าจะเอาไปคำนวณ" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: รับข้อมูลหลายค่าและจัดรูปแบบผลลัพธ์",
+          code: 'width = float(input("ความกว้าง (ม.): "))\nheight = float(input("ความสูง (ม.): "))\narea = width * height\nprint(f"พื้นที่ = {area:.2f} ตร.ม.")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "io", text: ["รับความกว้าง"], line: 0 },
+            { type: "io", text: ["รับความสูง"], line: 1 },
+            { type: "process", text: ["คำนวณพื้นที่", "area = width * height"], line: 2 },
+            { type: "io", text: ["แสดงพื้นที่ (ทศนิยม 2 ตำแหน่ง)"], line: 3 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้า width=3, height=4 ค่า area ที่แสดงคืออะไร?", options: ["12.00", "7.00", "3.40", "12"], correct: 0,
+            explain: "3*4 = 12 และ {area:.2f} จัดรูปแบบเป็นทศนิยม 2 ตำแหน่งเสมอ จึงได้ 12.00" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: if ซ้อน if — ตรวจสอบข้อมูลที่รับมา",
+          code: 'password = input("ตั้งรหัสผ่าน: ")\nif len(password) >= 8:\n    if any(c.isdigit() for c in password):\n        result = "รหัสผ่านผ่านเกณฑ์"\n    else:\n        result = "ต้องมีตัวเลขอย่างน้อย 1 ตัว"\nelse:\n    result = "ต้องยาวอย่างน้อย 8 ตัวอักษร"\nprint(result)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "io", text: ["รับรหัสผ่านจากผู้ใช้"], line: 0 },
+            { type: "if", text: ["ความยาว >= 8 ตัว ?"], line: 1,
+              then: [
+                { type: "if", text: ["มีตัวเลขปนหรือไม่ ?"], line: 2,
+                  then: [ { type: "process", text: ["รหัสผ่านผ่านเกณฑ์"], line: 3 } ],
+                  else: [ { type: "process", text: ["ต้องมีตัวเลขอย่างน้อย 1 ตัว"], line: 5 } ]
+                }
+              ],
+              else: [ { type: "process", text: ["ต้องยาวอย่างน้อย 8 ตัวอักษร"], line: 7 } ]
+            },
+            { type: "io", text: ["แสดงผลลัพธ์"], line: 8 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: 'รหัสผ่าน "abcdefgh" (ไม่มีตัวเลข ยาว 8 ตัว) จะได้ผลลัพธ์ใด?', options: ["รหัสผ่านผ่านเกณฑ์", "ต้องมีตัวเลขอย่างน้อย 1 ตัว", "ต้องยาวอย่างน้อย 8 ตัวอักษร", "error"], correct: 1,
+            explain: "ยาว 8 ตัวจึงผ่าน if แรก แต่ไม่มีตัวเลขปน จึงตกไปอยู่ else ชั้นใน ได้ผลลัพธ์ 'ต้องมีตัวเลขอย่างน้อย 1 ตัว'" }
+        }
+      ]
     },
     {
       id: "if", title: "เงื่อนไข if / elif / else",
-      blurb: "เงื่อนไขให้โปรแกรมเลือกเดินคนละเส้นทางตามค่าที่ตรวจสอบ ผังงานแทนด้วยรูปข้าวหลามตัด",
-      code: 'score = int(input("คะแนน: "))\nif score >= 80:\n    grade = "A"\nelif score >= 50:\n    grade = "ผ่าน"\nelse:\n    grade = "ตก"\nprint("ผลการเรียน:", grade)',
-      flow: { w: 380, h: 660, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "io", x: 190, y: 115, w: 220, h: 50, text: ["รับคะแนน", "score = int(input(...))"], line: 0 },
-        { type: "decision", x: 190, y: 225, w: 200, h: 80, text: ["คะแนน >= 80 ?"], line: 1 },
-        { type: "process", x: 310, y: 350, w: 150, h: 46, text: ['grade = "A"'], line: 2 },
-        { type: "decision", x: 190, y: 350, w: 200, h: 80, text: ["คะแนน >= 50 ?"], line: 3 },
-        { type: "process", x: 310, y: 475, w: 150, h: 46, text: ['grade = "ผ่าน"'], line: 4 },
-        { type: "process", x: 70, y: 475, w: 150, h: 46, text: ['grade = "ตก"'], line: 6 },
-        { type: "io", x: 190, y: 575, w: 230, h: 50, text: ["แสดงผลเกรด", "print(...)"], line: 7 },
-        { type: "end", x: 190, y: 645, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,90]] },
-        { points: [[190,140],[190,185]] },
-        { points: [[290,225],[335,225],[335,327]], label: "ใช่", labelPos: [318,222] },
-        { points: [[190,265],[190,310]], label: "ไม่", labelPos: [206,288] },
-        { points: [[290,350],[335,350],[335,452]], label: "ใช่", labelPos: [318,347] },
-        { points: [[90,350],[45,350],[45,452]], label: "ไม่", labelPos: [68,347] },
-        { points: [[310,373],[310,550],[190,550],[190,600]] },
-        { points: [[310,498],[310,550],[190,550],[190,600]] },
-        { points: [[70,498],[70,550],[190,550],[190,600]] },
-        { points: [[190,625],[190,625]] }
-      ]},
-      quiz: { q: "ถ้า score = 65 ผลลัพธ์ grade จะเป็นอะไร?", options: ["A", "ผ่าน", "ตก", "ไม่กำหนดค่า"], correct: 1,
-        explain: "65 ไม่ถึง 80 (เงื่อนไขแรกเท็จ) แต่ >= 50 (เงื่อนไข elif จริง) จึงได้ grade = \"ผ่าน\"" }
+      blurb: "เงื่อนไขให้โปรแกรมเลือกเดินคนละเส้นทางตามค่าที่ตรวจสอบ ผังงานแทนด้วยรูปข้าวหลามตัด — ตัวอย่างด้านล่างมีทั้ง if/elif เรียงกัน และ if ซ้อน if หลายชั้น",
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: if / elif / else เรียงกัน",
+          code: 'score = int(input("คะแนน: "))\nif score >= 80:\n    grade = "A"\nelif score >= 50:\n    grade = "ผ่าน"\nelse:\n    grade = "ตก"\nprint("ผลการเรียน:", grade)',
+          flow: { w: 380, h: 660, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "io", x: 190, y: 115, w: 220, h: 50, text: ["รับคะแนน", "score = int(input(...))"], line: 0 },
+            { type: "decision", x: 190, y: 225, w: 200, h: 80, text: ["คะแนน >= 80 ?"], line: 1 },
+            { type: "process", x: 310, y: 350, w: 150, h: 46, text: ['grade = "A"'], line: 2 },
+            { type: "decision", x: 190, y: 350, w: 200, h: 80, text: ["คะแนน >= 50 ?"], line: 3 },
+            { type: "process", x: 310, y: 475, w: 150, h: 46, text: ['grade = "ผ่าน"'], line: 4 },
+            { type: "process", x: 70, y: 475, w: 150, h: 46, text: ['grade = "ตก"'], line: 6 },
+            { type: "io", x: 190, y: 575, w: 230, h: 50, text: ["แสดงผลเกรด", "print(...)"], line: 7 },
+            { type: "end", x: 190, y: 645, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,90]] },
+            { points: [[190,140],[190,185]] },
+            { points: [[290,225],[335,225],[335,327]], label: "ใช่", labelPos: [318,222] },
+            { points: [[190,265],[190,310]], label: "ไม่", labelPos: [206,288] },
+            { points: [[290,350],[335,350],[335,452]], label: "ใช่", labelPos: [318,347] },
+            { points: [[90,350],[45,350],[45,452]], label: "ไม่", labelPos: [68,347] },
+            { points: [[310,373],[310,550],[190,550],[190,600]] },
+            { points: [[310,498],[310,550],[190,550],[190,600]] },
+            { points: [[70,498],[70,550],[190,550],[190,600]] },
+            { points: [[190,625],[190,625]] }
+          ]},
+          quiz: { q: "ถ้า score = 65 ผลลัพธ์ grade จะเป็นอะไร?", options: ["A", "ผ่าน", "ตก", "ไม่กำหนดค่า"], correct: 1,
+            explain: "65 ไม่ถึง 80 (เงื่อนไขแรกเท็จ) แต่ >= 50 (เงื่อนไข elif จริง) จึงได้ grade = \"ผ่าน\"" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: if ซ้อน if 2 ชั้น — เลขคู่/คี่ และ บวก/ลบ",
+          code: 'num = int(input("กรอกจำนวนเต็ม: "))\nif num >= 0:\n    if num % 2 == 0:\n        result = "บวกและคู่"\n    else:\n        result = "บวกและคี่"\nelse:\n    if num % 2 == 0:\n        result = "ลบและคู่"\n    else:\n        result = "ลบและคี่"\nprint(result)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "io", text: ["รับจำนวนเต็ม"], line: 0 },
+            { type: "if", text: ["num >= 0 ?"], line: 1,
+              then: [
+                { type: "if", text: ["num % 2 == 0 ?"], line: 2,
+                  then: [ { type: "process", text: ['result = "บวกและคู่"'], line: 3 } ],
+                  else: [ { type: "process", text: ['result = "บวกและคี่"'], line: 5 } ]
+                }
+              ],
+              else: [
+                { type: "if", text: ["num % 2 == 0 ?"], line: 7,
+                  then: [ { type: "process", text: ['result = "ลบและคู่"'], line: 8 } ],
+                  else: [ { type: "process", text: ['result = "ลบและคี่"'], line: 10 } ]
+                }
+              ]
+            },
+            { type: "io", text: ["แสดงผลลัพธ์"], line: 11 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้ากรอก -8 ผลลัพธ์ result คืออะไร?", options: ["บวกและคู่", "บวกและคี่", "ลบและคู่", "ลบและคี่"], correct: 2,
+            explain: "-8 >= 0 เป็นเท็จ จึงไปฝั่ง else แล้ว -8 % 2 == 0 เป็นจริง (หารด้วย 2 ลงตัว) จึงได้ 'ลบและคู่'" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: if ซ้อน if 3 ชั้น — จัดกลุ่มคะแนนพร้อมเกรดพิเศษ",
+          code: 'score = int(input("คะแนน (0-100): "))\nif score >= 50:\n    if score >= 80:\n        if score == 100:\n            grade = "เต็ม 100 คะแนน!"\n        else:\n            grade = "เกียรตินิยม (80+)"\n    else:\n        grade = "ผ่าน"\nelse:\n    grade = "ตก"\nprint(grade)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "io", text: ["รับคะแนน 0-100"], line: 0 },
+            { type: "if", text: ["score >= 50 ?"], line: 1,
+              then: [
+                { type: "if", text: ["score >= 80 ?"], line: 2,
+                  then: [
+                    { type: "if", text: ["score == 100 ?"], line: 3,
+                      then: [ { type: "process", text: ['grade = "เต็ม 100 คะแนน!"'], line: 4 } ],
+                      else: [ { type: "process", text: ['grade = "เกียรตินิยม (80+)"'], line: 6 } ]
+                    }
+                  ],
+                  else: [ { type: "process", text: ['grade = "ผ่าน"'], line: 8 } ]
+                }
+              ],
+              else: [ { type: "process", text: ['grade = "ตก"'], line: 10 } ]
+            },
+            { type: "io", text: ["แสดงผลเกรด"], line: 11 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้า score=90 ผลลัพธ์ grade คืออะไร?", options: ["เต็ม 100 คะแนน!", "เกียรตินิยม (80+)", "ผ่าน", "ตก"], correct: 1,
+            explain: "90>=50 จริง, 90>=80 จริง, แต่ 90==100 เท็จ จึงตกไปที่ else ชั้นในสุด ได้ grade='เกียรตินิยม (80+)'" }
+        }
+      ]
     },
     {
       id: "for", title: "ลูป for",
-      blurb: "for วนซ้ำตามจำนวนรอบที่กำหนดไว้ล่วงหน้า เช่น ไล่ค่าทีละตัวใน range() จนครบ",
-      code: 'total = 0\nfor i in range(1, 6):\n    total += i\nprint("ผลรวม:", total)',
-      flow: { w: 380, h: 590, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 190, y: 115, w: 180, h: 46, text: ["total = 0"], line: 0 },
-        { type: "decision", x: 190, y: 235, w: 230, h: 84, text: ["ยังมีค่า i ถัดไป", "ใน range(1,6) หรือไม่?"], line: 1 },
-        { type: "process", x: 190, y: 375, w: 180, h: 46, text: ["total += i"], line: 2 },
-        { type: "io", x: 190, y: 475, w: 230, h: 50, text: ["แสดงผลรวม", "print(...)"], line: 3 },
-        { type: "end", x: 190, y: 545, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,92]] },
-        { points: [[190,138],[190,193]] },
-        { points: [[190,277],[190,352]], label: "ใช่", labelPos: [208,310] },
-        { points: [[275,375],[320,375],[320,235],[305,235]], label: "วนซ้ำ", labelPos: [320,305] },
-        { points: [[305,235],[350,235],[350,475],[295,475]], label: "ไม่", labelPos: [332,230] },
-        { points: [[190,500],[190,525]] }
-      ]},
-      quiz: { q: "range(1, 6) ให้ค่าตัวเลขชุดใด?", options: ["1,2,3,4,5,6", "1,2,3,4,5", "0,1,2,3,4,5", "2,3,4,5,6"], correct: 1,
-        explain: "range(1, 6) เริ่มที่ 1 และหยุดก่อนถึง 6 จึงได้ 1,2,3,4,5" }
+      blurb: "for วนซ้ำตามจำนวนรอบที่กำหนดไว้ล่วงหน้า เช่น ไล่ค่าทีละตัวใน range() หรือใน list จนครบ",
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: บวกสะสมด้วย for",
+          code: 'total = 0\nfor i in range(1, 6):\n    total += i\nprint("ผลรวม:", total)',
+          flow: { w: 380, h: 590, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 190, y: 115, w: 180, h: 46, text: ["total = 0"], line: 0 },
+            { type: "decision", x: 190, y: 235, w: 230, h: 84, text: ["ยังมีค่า i ถัดไป", "ใน range(1,6) หรือไม่?"], line: 1 },
+            { type: "process", x: 190, y: 375, w: 180, h: 46, text: ["total += i"], line: 2 },
+            { type: "io", x: 190, y: 475, w: 230, h: 50, text: ["แสดงผลรวม", "print(...)"], line: 3 },
+            { type: "end", x: 190, y: 545, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,92]] },
+            { points: [[190,138],[190,193]] },
+            { points: [[190,277],[190,352]], label: "ใช่", labelPos: [208,310] },
+            { points: [[275,375],[320,375],[320,235],[305,235]], label: "วนซ้ำ", labelPos: [320,305] },
+            { points: [[305,235],[350,235],[350,475],[295,475]], label: "ไม่", labelPos: [332,230] },
+            { points: [[190,500],[190,525]] }
+          ]},
+          quiz: { q: "range(1, 6) ให้ค่าตัวเลขชุดใด?", options: ["1,2,3,4,5,6", "1,2,3,4,5", "0,1,2,3,4,5", "2,3,4,5,6"], correct: 1,
+            explain: "range(1, 6) เริ่มที่ 1 และหยุดก่อนถึง 6 จึงได้ 1,2,3,4,5" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: for ที่มี if ซ้อน if ข้างใน",
+          code: 'numbers = [4, -7, 10, -2, 3]\nfor n in numbers:\n    if n % 2 == 0:\n        if n > 0:\n            print(n, "คู่บวก")\n        else:\n            print(n, "คู่ลบ")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สร้างลิสต์ numbers"], line: 0 },
+            { type: "loop", text: ["ยังมีค่า n ถัดไป", "ใน numbers หรือไม่?"], line: 1,
+              body: [
+                { type: "if", text: ["n % 2 == 0 ?"], line: 2,
+                  then: [
+                    { type: "if", text: ["n > 0 ?"], line: 3,
+                      then: [ { type: "io", text: ['print(n,"คู่บวก")'], line: 4 } ],
+                      else: [ { type: "io", text: ['print(n,"คู่ลบ")'], line: 6 } ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "เลขตัวใดจะไม่ถูกพิมพ์ผลลัพธ์ออกมาเลย?", options: ["4 และ 10", "-7 และ 3", "-2", "10"], correct: 1,
+            explain: "-7 และ 3 เป็นเลขคี่ (n%2==0 เป็นเท็จ) โปรแกรมจึงข้ามไปโดยไม่พิมพ์อะไรเลย เพราะ if ชั้นนอกไม่มี else" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: for ซ้อน for — ตารางสูตรคูณ",
+          code: 'for i in range(1, 4):\n    for j in range(1, 4):\n        print(i, "x", j, "=", i * j)\n    print("---")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "loop", text: ["ยังมีค่า i เหลือ", "ใน range(1,4) หรือไม่?"], line: 0,
+              body: [
+                { type: "loop", text: ["ยังมีค่า j เหลือ", "ใน range(1,4) หรือไม่?"], line: 1,
+                  body: [ { type: "io", text: ["แสดงผลคูณ", "print(i,'x',j,'=',i*j)"], line: 2 } ]
+                },
+                { type: "io", text: ['print("---")'], line: 3 }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ลูป for ชั้นในจะวนทั้งหมดกี่ครั้ง ตลอดการทำงานทั้งโปรแกรม?", options: ["3", "9", "4", "12"], correct: 1,
+            explain: "i วน 3 รอบ และแต่ละรอบ j วนอีก 3 รอบ รวมเป็น 3x3 = 9 ครั้ง" }
+        }
+      ]
     },
     {
       id: "while", title: "ลูป while",
       blurb: "while วนซ้ำ 'ตราบใดที่' เงื่อนไขยังเป็นจริง โดยไม่รู้ล่วงหน้าว่าจะวนกี่รอบ",
-      code: 'number = int(input("ทายเลข 1-10: "))\nguess = 0\nwhile guess != number:\n    guess = int(input("ทาย: "))\nprint("ทายถูกแล้ว!")',
-      flow: { w: 380, h: 660, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "io", x: 190, y: 115, w: 230, h: 50, text: ["รับเลขลับ", "number = int(input(...))"], line: 0 },
-        { type: "process", x: 190, y: 210, w: 170, h: 46, text: ["guess = 0"], line: 1 },
-        { type: "decision", x: 190, y: 320, w: 220, h: 80, text: ["guess != number ?"], line: 2 },
-        { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["รับค่าที่ทายใหม่", "guess = int(input(...))"], line: 3 },
-        { type: "io", x: 190, y: 550, w: 240, h: 50, text: ["แสดงข้อความ", 'print("ทายถูกแล้ว!")'], line: 4 },
-        { type: "end", x: 190, y: 620, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,90]] },
-        { points: [[190,140],[190,187]] },
-        { points: [[190,233],[190,280]] },
-        { points: [[190,360],[190,425]], label: "จริง", labelPos: [212,392] },
-        { points: [[300,450],[345,450],[345,320],[300,320]], label: "วนซ้ำ", labelPos: [345,385] },
-        { points: [[300,320],[355,320],[355,550],[300,550]], label: "เท็จ", labelPos: [332,315] },
-        { points: [[190,575],[190,600]] }
-      ]},
-      quiz: { q: "ถ้าเงื่อนไขของ while เป็นเท็จตั้งแต่รอบแรก จะเกิดอะไรขึ้น?", options: ["วนซ้ำ 1 ครั้งเสมอ", "โปรแกรมค้าง", "ไม่เข้าลูปเลยแม้แต่ครั้งเดียว", "เกิด error"], correct: 2,
-        explain: "while ตรวจเงื่อนไขก่อนเข้าลูปทุกครั้ง ถ้าเท็จตั้งแต่แรกก็จะข้ามลูปไปทำงานส่วนถัดไปทันที" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: วนทายเลขด้วย while",
+          code: 'number = int(input("ทายเลข 1-10: "))\nguess = 0\nwhile guess != number:\n    guess = int(input("ทาย: "))\nprint("ทายถูกแล้ว!")',
+          flow: { w: 380, h: 660, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "io", x: 190, y: 115, w: 230, h: 50, text: ["รับเลขลับ", "number = int(input(...))"], line: 0 },
+            { type: "process", x: 190, y: 210, w: 170, h: 46, text: ["guess = 0"], line: 1 },
+            { type: "decision", x: 190, y: 320, w: 220, h: 80, text: ["guess != number ?"], line: 2 },
+            { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["รับค่าที่ทายใหม่", "guess = int(input(...))"], line: 3 },
+            { type: "io", x: 190, y: 550, w: 240, h: 50, text: ["แสดงข้อความ", 'print("ทายถูกแล้ว!")'], line: 4 },
+            { type: "end", x: 190, y: 620, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,90]] },
+            { points: [[190,140],[190,187]] },
+            { points: [[190,233],[190,280]] },
+            { points: [[190,360],[190,425]], label: "จริง", labelPos: [212,392] },
+            { points: [[300,450],[345,450],[345,320],[300,320]], label: "วนซ้ำ", labelPos: [345,385] },
+            { points: [[300,320],[355,320],[355,550],[300,550]], label: "เท็จ", labelPos: [332,315] },
+            { points: [[190,575],[190,600]] }
+          ]},
+          quiz: { q: "ถ้าเงื่อนไขของ while เป็นเท็จตั้งแต่รอบแรก จะเกิดอะไรขึ้น?", options: ["วนซ้ำ 1 ครั้งเสมอ", "โปรแกรมค้าง", "ไม่เข้าลูปเลยแม้แต่ครั้งเดียว", "เกิด error"], correct: 2,
+            explain: "while ตรวจเงื่อนไขก่อนเข้าลูปทุกครั้ง ถ้าเท็จตั้งแต่แรกก็จะข้ามลูปไปทำงานส่วนถัดไปทันที" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: while ที่มี if ซ้อน if — เข้าสู่ระบบจำกัดจำนวนครั้ง",
+          code: 'correct_pin = "1234"\nattempts = 0\nlogged_in = False\nwhile attempts < 3 and not logged_in:\n    pin = input("กรอกรหัส PIN: ")\n    if pin == correct_pin:\n        logged_in = True\n        print("เข้าสู่ระบบสำเร็จ")\n    else:\n        attempts += 1\n        if attempts == 3:\n            print("พยายามครบ 3 ครั้งแล้ว")\n        else:\n            print("รหัสผิด ลองใหม่")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["กำหนดรหัสที่ถูกต้อง"], line: 0 },
+            { type: "process", text: ["attempts = 0"], line: 1 },
+            { type: "process", text: ["logged_in = False"], line: 2 },
+            { type: "loop", text: ["attempts<3 และ", "ยังไม่ logged_in ?"], line: 3,
+              body: [
+                { type: "io", text: ["รับรหัส PIN"], line: 4 },
+                { type: "if", text: ["pin == correct_pin ?"], line: 5,
+                  then: [
+                    { type: "process", text: ["logged_in = True"], line: 6 },
+                    { type: "io", text: ["แสดงข้อความสำเร็จ"], line: 7 }
+                  ],
+                  else: [
+                    { type: "process", text: ["attempts += 1"], line: 9 },
+                    { type: "if", text: ["attempts == 3 ?"], line: 10,
+                      then: [ { type: "io", text: ["แสดงครบ 3 ครั้งแล้ว"], line: 11 } ],
+                      else: [ { type: "io", text: ["แสดงรหัสผิด ลองใหม่"], line: 13 } ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้าผู้ใช้กรอกรหัสผิดครบ 3 ครั้ง โปรแกรมจะพิมพ์ข้อความใดในรอบสุดท้าย?", options: ["เข้าสู่ระบบสำเร็จ", "รหัสผิด ลองใหม่", "พยายามครบ 3 ครั้งแล้ว", "ไม่พิมพ์อะไรเลย"], correct: 2,
+            explain: "เมื่อ attempts เพิ่มเป็น 3 เงื่อนไข attempts==3 เป็นจริง จึงพิมพ์ 'พยายามครบ 3 ครั้งแล้ว' แล้ว while ก็จะหยุดเพราะ attempts<3 กลายเป็นเท็จ" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: while ที่มี if ซ้อน if — ตรวจช่วงค่าที่รับ",
+          code: 'valid = False\nwhile not valid:\n    num = int(input("กรอกเลข 1-10: "))\n    if num >= 1:\n        if num <= 10:\n            print("รับค่าแล้ว:", num)\n            valid = True\n        else:\n            print("มากเกินไป ลองใหม่")\n    else:\n        print("น้อยเกินไป ลองใหม่")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["valid = False"], line: 0 },
+            { type: "loop", text: ["not valid ?"], line: 1,
+              body: [
+                { type: "io", text: ["รับตัวเลข"], line: 2 },
+                { type: "if", text: ["num >= 1 ?"], line: 3,
+                  then: [
+                    { type: "if", text: ["num <= 10 ?"], line: 4,
+                      then: [
+                        { type: "io", text: ["แสดงรับค่าแล้ว"], line: 5 },
+                        { type: "process", text: ["valid = True"], line: 6 }
+                      ],
+                      else: [ { type: "io", text: ["แสดงมากเกินไป"], line: 8 } ]
+                    }
+                  ],
+                  else: [ { type: "io", text: ["แสดงน้อยเกินไป"], line: 10 } ]
+                }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้าผู้ใช้กรอก 15 ก่อน แล้วกรอก 7 ในรอบถัดมา จะเกิดอะไรขึ้น?", options: ["โปรแกรม error ตั้งแต่รอบแรก", "รอบแรกพิมพ์ 'มากเกินไป ลองใหม่' แล้ววนใหม่ รอบสองรับค่า 7 ได้สำเร็จ", "วนซ้ำไม่จบเพราะ 15 ทำให้ valid=True ไปแล้ว", "รอบแรกพิมพ์ 'น้อยเกินไป ลองใหม่'"], correct: 1,
+            explain: "15>=1 จริงแต่ 15<=10 เท็จ จึงพิมพ์ 'มากเกินไป ลองใหม่' และ valid ยังเป็น False จึงวนรับใหม่ รอบสอง 7 อยู่ในช่วง 1-10 จึงสำเร็จ" }
+        }
+      ]
     },
     {
       id: "function", title: "ฟังก์ชัน (Function)",
       blurb: "ฟังก์ชันคือชุดคำสั่งที่ตั้งชื่อไว้ใช้ซ้ำได้ เมื่อถูกเรียก โปรแกรมจะกระโดดเข้าไปทำงานข้างในแล้ว 'return' ค่ากลับมา",
-      code: 'def bmi(weight, height):\n    return weight / (height ** 2)\n\nresult = bmi(50, 1.6)\nprint(f"BMI = {result:.2f}")',
-      flow: { w: 380, h: 490, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 190, y: 115, w: 200, h: 50, text: ["เรียกใช้ฟังก์ชัน", "result = bmi(50, 1.6)"], line: 3 },
-        { type: "process", x: 190, y: 215, w: 260, h: 56, text: ["เข้าสู่ def bmi(weight, height)", "weight=50, height=1.6"], line: 0 },
-        { type: "process", x: 190, y: 320, w: 240, h: 50, text: ["คำนวณและ return", "weight / (height ** 2)"], line: 1 },
-        { type: "io", x: 190, y: 415, w: 230, h: 50, text: ["แสดงค่า BMI", "print(f\"...\")"], line: 4 },
-        { type: "end", x: 190, y: 465, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,90]] },
-        { points: [[190,140],[190,187]], label: "เรียก", labelPos: [225,163] },
-        { points: [[190,243],[190,295]] },
-        { points: [[190,345],[190,390]], label: "return", labelPos: [230,368] },
-        { points: [[190,440],[190,445]] }
-      ]},
-      quiz: { q: "return ในฟังก์ชันทำหน้าที่อะไร?", options: ["แสดงผลบนหน้าจอ", "ส่งค่ากลับไปยังจุดที่เรียกฟังก์ชัน", "หยุดโปรแกรมทั้งหมด", "รับค่าจากผู้ใช้"], correct: 1,
-        explain: "return ส่งค่าออกจากฟังก์ชันกลับไปให้ตัวแปรหรือส่วนที่เรียกใช้ฟังก์ชันนั้น เช่น result ในตัวอย่างนี้" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: ฟังก์ชันคำนวณ BMI",
+          code: 'def bmi(weight, height):\n    return weight / (height ** 2)\n\nresult = bmi(50, 1.6)\nprint(f"BMI = {result:.2f}")',
+          flow: { w: 380, h: 490, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 190, y: 115, w: 200, h: 50, text: ["เรียกใช้ฟังก์ชัน", "result = bmi(50, 1.6)"], line: 3 },
+            { type: "process", x: 190, y: 215, w: 260, h: 56, text: ["เข้าสู่ def bmi(weight, height)", "weight=50, height=1.6"], line: 0 },
+            { type: "process", x: 190, y: 320, w: 240, h: 50, text: ["คำนวณและ return", "weight / (height ** 2)"], line: 1 },
+            { type: "io", x: 190, y: 415, w: 230, h: 50, text: ["แสดงค่า BMI", "print(f\"...\")"], line: 4 },
+            { type: "end", x: 190, y: 465, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,90]] },
+            { points: [[190,140],[190,187]], label: "เรียก", labelPos: [225,163] },
+            { points: [[190,243],[190,295]] },
+            { points: [[190,345],[190,390]], label: "return", labelPos: [230,368] },
+            { points: [[190,440],[190,445]] }
+          ]},
+          quiz: { q: "return ในฟังก์ชันทำหน้าที่อะไร?", options: ["แสดงผลบนหน้าจอ", "ส่งค่ากลับไปยังจุดที่เรียกฟังก์ชัน", "หยุดโปรแกรมทั้งหมด", "รับค่าจากผู้ใช้"], correct: 1,
+            explain: "return ส่งค่าออกจากฟังก์ชันกลับไปให้ตัวแปรหรือส่วนที่เรียกใช้ฟังก์ชันนั้น เช่น result ในตัวอย่างนี้" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: ฟังก์ชันที่มี if ซ้อน if ข้างใน",
+          code: 'def bmi_category(weight, height):\n    bmi = weight / (height ** 2)\n    if bmi < 25:\n        if bmi < 18.5:\n            return "น้ำหนักน้อย"\n        else:\n            return "ปกติ"\n    else:\n        return "น้ำหนักเกิน"\n\nresult = bmi_category(70, 1.75)\nprint(result)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["เรียกใช้ฟังก์ชัน", "result = bmi_category(70,1.75)"], line: 10 },
+            { type: "process", text: ["เข้าสู่ def bmi_category", "weight=70, height=1.75"], line: 0 },
+            { type: "process", text: ["คำนวณ bmi = weight/(height**2)"], line: 1 },
+            { type: "if", text: ["bmi < 25 ?"], line: 2,
+              then: [
+                { type: "if", text: ["bmi < 18.5 ?"], line: 3,
+                  then: [ { type: "process", text: ['return "น้ำหนักน้อย"'], line: 4 } ],
+                  else: [ { type: "process", text: ['return "ปกติ"'], line: 6 } ]
+                }
+              ],
+              else: [ { type: "process", text: ['return "น้ำหนักเกิน"'], line: 8 } ]
+            },
+            { type: "io", text: ["แสดงผลลัพธ์"], line: 11 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "bmi_category(70, 1.75) คำนวณ bmi ได้ประมาณ 22.9 ผลลัพธ์ที่ return คืออะไร?", options: ['"น้ำหนักน้อย"', '"ปกติ"', '"น้ำหนักเกิน"', "error"], correct: 1,
+            explain: "22.9 < 25 จริง แต่ 22.9 < 18.5 เท็จ จึงตกไป else ชั้นในสุด ได้ผลลัพธ์ 'ปกติ'" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: ฟังก์ชันเรียกฟังก์ชัน (nested calls)",
+          code: 'def square(x):\n    return x * x\n\ndef sum_of_squares(a, b):\n    return square(a) + square(b)\n\nresult = sum_of_squares(3, 4)\nprint(result)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["เรียก sum_of_squares(3,4)"], line: 6 },
+            { type: "process", text: ["เข้าสู่ def sum_of_squares", "a=3, b=4"], line: 3 },
+            { type: "process", text: ["เรียก square(a) ซ้อนข้างใน", "-> เข้าสู่ def square(3)"], line: 0 },
+            { type: "process", text: ["return x*x -> ได้ 9"], line: 1 },
+            { type: "process", text: ["เรียก square(b) ซ้อนข้างใน", "-> เข้าสู่ def square(4)"], line: 0 },
+            { type: "process", text: ["return x*x -> ได้ 16"], line: 1 },
+            { type: "process", text: ["รวมผลลัพธ์ 9+16 แล้ว return"], line: 4 },
+            { type: "io", text: ["แสดงผลลัพธ์"], line: 7 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "sum_of_squares(3, 4) เรียกฟังก์ชัน square กี่ครั้ง?", options: ["1", "2", "3", "0"], correct: 1,
+            explain: "square ถูกเรียกซ้อนข้างในสองครั้ง คือ square(a) และ square(b) จึงรวมเป็น 2 ครั้ง" }
+        }
+      ]
     },
     {
       id: "list", title: "List (ลิสต์)",
       blurb: "list เก็บค่าหลายค่าเรียงกันในตัวแปรเดียว เพิ่ม/ลบสมาชิกได้ และวนอ่านทีละตัวด้วย for",
-      code: 'fruits = ["แอปเปิล", "กล้วย", "ส้ม"]\nfruits.append("มะม่วง")\nfor fruit in fruits:\n    print(fruit)',
-      flow: { w: 380, h: 540, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 190, y: 115, w: 220, h: 46, text: ["สร้างลิสต์ fruits"], line: 0 },
-        { type: "process", x: 190, y: 205, w: 240, h: 50, text: ["เพิ่มสมาชิกใหม่", 'fruits.append("มะม่วง")'], line: 1 },
-        { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีสมาชิกเหลือ", "ใน fruits หรือไม่?"], line: 2 },
-        { type: "io", x: 190, y: 450, w: 220, h: 50, text: ["แสดงสมาชิก", "print(fruit)"], line: 3 },
-        { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,92]] },
-        { points: [[190,138],[190,180]] },
-        { points: [[190,228],[190,278]] },
-        { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
-        { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
-        { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
-      ]},
-      quiz: { q: "หลังรัน fruits.append(\"มะม่วง\") ลิสต์ fruits มีสมาชิกกี่ตัว?", options: ["3", "4", "1", "0"], correct: 1,
-        explain: "เริ่มมี 3 ตัว (แอปเปิล, กล้วย, ส้ม) แล้ว append เพิ่มมะม่วงเข้าไปอีก 1 ตัว รวมเป็น 4" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: สร้าง เพิ่ม และวนอ่าน list",
+          code: 'fruits = ["แอปเปิล", "กล้วย", "ส้ม"]\nfruits.append("มะม่วง")\nfor fruit in fruits:\n    print(fruit)',
+          flow: { w: 380, h: 540, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 190, y: 115, w: 220, h: 46, text: ["สร้างลิสต์ fruits"], line: 0 },
+            { type: "process", x: 190, y: 205, w: 240, h: 50, text: ["เพิ่มสมาชิกใหม่", 'fruits.append("มะม่วง")'], line: 1 },
+            { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีสมาชิกเหลือ", "ใน fruits หรือไม่?"], line: 2 },
+            { type: "io", x: 190, y: 450, w: 220, h: 50, text: ["แสดงสมาชิก", "print(fruit)"], line: 3 },
+            { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,92]] },
+            { points: [[190,138],[190,180]] },
+            { points: [[190,228],[190,278]] },
+            { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
+            { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
+            { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
+          ]},
+          quiz: { q: "หลังรัน fruits.append(\"มะม่วง\") ลิสต์ fruits มีสมาชิกกี่ตัว?", options: ["3", "4", "1", "0"], correct: 1,
+            explain: "เริ่มมี 3 ตัว (แอปเปิล, กล้วย, ส้ม) แล้ว append เพิ่มมะม่วงเข้าไปอีก 1 ตัว รวมเป็น 4" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: for ร่วมกับ if ซ้อน if กรองสมาชิกใน list",
+          code: 'scores = [45, 78, 92, 60, 88]\nfor s in scores:\n    if s >= 50:\n        if s >= 80:\n            print(s, "- เกียรตินิยม")\n        else:\n            print(s, "- ผ่าน")\n    else:\n        print(s, "- ตก")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สร้างลิสต์ scores"], line: 0 },
+            { type: "loop", text: ["ยังมีค่า s ถัดไปหรือไม่?"], line: 1,
+              body: [
+                { type: "if", text: ["s >= 50 ?"], line: 2,
+                  then: [
+                    { type: "if", text: ["s >= 80 ?"], line: 3,
+                      then: [ { type: "io", text: ['print(s,"- เกียรตินิยม")'], line: 4 } ],
+                      else: [ { type: "io", text: ['print(s,"- ผ่าน")'], line: 6 } ]
+                    }
+                  ],
+                  else: [ { type: "io", text: ['print(s,"- ตก")'], line: 8 } ]
+                }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "คะแนน 92 จะได้ข้อความใด?", options: ['"- ตก"', '"- ผ่าน"', '"- เกียรตินิยม"', "ไม่พิมพ์อะไร"], correct: 2,
+            explain: "92>=50 จริง และ 92>=80 จริงด้วย จึงได้ '- เกียรตินิยม'" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: list ซ้อน list — เข้าถึงด้วย index ซ้อน index",
+          code: 'matrix = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nrow = matrix[1]\nvalue = matrix[1][2]\nprint(row)\nprint(value)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สร้าง list ซ้อน list (matrix)"], line: 0 },
+            { type: "process", text: ["ดึงแถวที่ 1", "row = matrix[1]"], line: 1 },
+            { type: "process", text: ["ดึงค่าซ้อน index", "value = matrix[1][2]"], line: 2 },
+            { type: "io", text: ["แสดงค่า row"], line: 3 },
+            { type: "io", text: ["แสดงค่า value"], line: 4 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "matrix[1][2] มีค่าเท่าใด?", options: ["6", "5", "2", "9"], correct: 0,
+            explain: "matrix[1] คือแถว [4,5,6] แล้ว index [2] ของแถวนั้นคือค่าตัวที่ 3 (index เริ่มที่ 0) คือ 6" }
+        }
+      ]
     },
     {
       id: "dict", title: "Dictionary (ดิกชันนารี)",
       blurb: "dictionary เก็บค่าเป็นคู่ key-value ค้นหาค่าด้วยชื่อ key แทนที่จะใช้ตำแหน่งลำดับแบบ list",
-      code: 'student = {"name": "ปราง", "age": 16, "grade": "A"}\nstudent["age"] = 17\nfor key, value in student.items():\n    print(key, ":", value)',
-      flow: { w: 380, h: 540, nodes: [
-        { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 190, y: 115, w: 250, h: 50, text: ["สร้าง dictionary student"], line: 0 },
-        { type: "process", x: 190, y: 205, w: 230, h: 50, text: ["แก้ไขค่า", 'student["age"] = 17'], line: 1 },
-        { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีคู่ key-value", "เหลือหรือไม่?"], line: 2 },
-        { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["แสดง key และ value", "print(key, ':', value)"], line: 3 },
-        { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
-      ], edges: [
-        { points: [[190,50],[190,90]] },
-        { points: [[190,140],[190,180]] },
-        { points: [[190,230],[190,278]] },
-        { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
-        { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
-        { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
-      ]},
-      quiz: { q: "student[\"age\"] = 17 ทำอะไรกับ dictionary?", options: ["เพิ่มคู่ key ใหม่ชื่อ 17", "ลบ key age ทิ้ง", "แก้ไขค่าของ key age ที่มีอยู่แล้วให้เป็น 17", "เกิด error เพราะ age มีอยู่แล้ว"], correct: 2,
-        explain: "เมื่อ key นั้นมีอยู่แล้วใน dictionary การกำหนดค่าใหม่จะเป็นการแก้ไขค่าเดิม ไม่ใช่การสร้าง key ซ้ำ" }
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: สร้าง แก้ไข และวนอ่าน dictionary",
+          code: 'student = {"name": "ปราง", "age": 16, "grade": "A"}\nstudent["age"] = 17\nfor key, value in student.items():\n    print(key, ":", value)',
+          flow: { w: 380, h: 540, nodes: [
+            { type: "start", x: 190, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 190, y: 115, w: 250, h: 50, text: ["สร้าง dictionary student"], line: 0 },
+            { type: "process", x: 190, y: 205, w: 230, h: 50, text: ["แก้ไขค่า", 'student["age"] = 17'], line: 1 },
+            { type: "decision", x: 190, y: 320, w: 230, h: 84, text: ["ยังมีคู่ key-value", "เหลือหรือไม่?"], line: 2 },
+            { type: "io", x: 190, y: 450, w: 230, h: 50, text: ["แสดง key และ value", "print(key, ':', value)"], line: 3 },
+            { type: "end", x: 190, y: 515, w: 140, h: 40, text: "จบ" }
+          ], edges: [
+            { points: [[190,50],[190,90]] },
+            { points: [[190,140],[190,180]] },
+            { points: [[190,230],[190,278]] },
+            { points: [[190,362],[190,425]], label: "ใช่", labelPos: [208,395] },
+            { points: [[275,450],[320,450],[320,320],[305,320]], label: "ตัวถัดไป", labelPos: [320,390] },
+            { points: [[305,320],[350,320],[350,480],[190,480],[190,495]], label: "ครบแล้ว", labelPos: [335,315] }
+          ]},
+          quiz: { q: "student[\"age\"] = 17 ทำอะไรกับ dictionary?", options: ["เพิ่มคู่ key ใหม่ชื่อ 17", "ลบ key age ทิ้ง", "แก้ไขค่าของ key age ที่มีอยู่แล้วให้เป็น 17", "เกิด error เพราะ age มีอยู่แล้ว"], correct: 2,
+            explain: "เมื่อ key นั้นมีอยู่แล้วใน dictionary การกำหนดค่าใหม่จะเป็นการแก้ไขค่าเดิม ไม่ใช่การสร้าง key ซ้ำ" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: if ซ้อน if ตรวจเงื่อนไขจากค่าใน dictionary",
+          code: 'student = {"name": "ปราง", "score": 85, "attendance": 92}\nif student["score"] >= 50:\n    if student["attendance"] >= 80:\n        status = "ผ่าน และ เข้าเรียนครบเกณฑ์"\n    else:\n        status = "ผ่าน แต่เข้าเรียนไม่ครบเกณฑ์"\nelse:\n    status = "ไม่ผ่าน"\nprint(status)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สร้าง dictionary student"], line: 0 },
+            { type: "if", text: ['student["score"]>=50 ?'], line: 1,
+              then: [
+                { type: "if", text: ['student["attendance"]>=80 ?'], line: 2,
+                  then: [ { type: "process", text: ["status=\"ผ่านและเข้าเรียนครบเกณฑ์\""], line: 3 } ],
+                  else: [ { type: "process", text: ["status=\"ผ่านแต่เข้าเรียนไม่ครบเกณฑ์\""], line: 5 } ]
+                }
+              ],
+              else: [ { type: "process", text: ['status="ไม่ผ่าน"'], line: 7 } ]
+            },
+            { type: "io", text: ["แสดงสถานะ"], line: 8 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: 'ถ้า student["attendance"] = 70 (คะแนนยังคง 85) ผลลัพธ์ status คืออะไร?', options: ['"ผ่าน และ เข้าเรียนครบเกณฑ์"', '"ผ่าน แต่เข้าเรียนไม่ครบเกณฑ์"', '"ไม่ผ่าน"', "error"], correct: 1,
+            explain: "score>=50 จริง แต่ attendance>=80 เท็จ (70<80) จึงตกไป else ชั้นใน ได้ 'ผ่าน แต่เข้าเรียนไม่ครบเกณฑ์'" }
+        },
+        {
+          title: "ตัวอย่างที่ 3: dict ซ้อน dict — เข้าถึงค่าหลายชั้น",
+          code: 'students = {\n    "prang": {"score": 85, "grade": "A"},\n    "beam": {"score": 60, "grade": "C"}\n}\nprang_score = students["prang"]["score"]\nprint(prang_score)',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สร้าง dictionary ซ้อน dictionary", "students"], line: [0,1,2,3] },
+            { type: "process", text: ["เข้าถึงค่าซ้อน key", 'students["prang"]["score"]'], line: 4 },
+            { type: "io", text: ["แสดงคะแนนของ prang"], line: 5 },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: 'students["beam"]["grade"] จะได้ค่าใด?', options: ['"A"', '"C"', "60", "error"], correct: 1,
+            explain: 'เข้าไปที่ key "beam" ก่อนได้ dictionary ย่อย แล้วเข้า key "grade" ซ้อนข้างใน ได้ค่า "C"' }
+        }
+      ]
     },
     {
       id: "project", title: "โปรเจกต์จบคอร์ส: เกมทายเลข",
-      blurb: "รวมทุกอย่างที่เรียนมาเข้าด้วยกัน: import, while, if/elif/else และตัวแปร เพื่อสร้างเกมทายเลขง่ายๆ",
-      code: 'import random\nsecret = random.randint(1, 20)\nattempts = 0\nwhile True:\n    guess = int(input("ทายเลข 1-20: "))\n    attempts += 1\n    if guess == secret:\n        print(f"ถูกต้อง! ใช้ {attempts} ครั้ง")\n        break\n    elif guess < secret:\n        print("ทายต่ำไป")\n    else:\n        print("ทายสูงไป")',
-      flow: { w: 480, h: 840, nodes: [
-        { type: "start", x: 220, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
-        { type: "process", x: 220, y: 115, w: 260, h: 50, text: ["สุ่มเลขลับ 1-20", "secret = random.randint(1,20)"], line: [0,1] },
-        { type: "process", x: 220, y: 205, w: 190, h: 46, text: ["attempts = 0"], line: 2 },
-        { type: "io", x: 220, y: 300, w: 240, h: 50, text: ["รับค่าที่ทาย", "guess = int(input(...))"], line: 4 },
-        { type: "process", x: 220, y: 390, w: 190, h: 46, text: ["attempts += 1"], line: 5 },
-        { type: "decision", x: 220, y: 490, w: 210, h: 78, text: ["guess == secret ?"], line: 6 },
-        { type: "io", x: 380, y: 590, w: 190, h: 54, text: ["แสดงผลถูกต้อง", "print(f\"ถูกต้อง!...\")"], line: 7 },
-        { type: "end", x: 380, y: 675, w: 140, h: 40, text: "จบ", line: 8 },
-        { type: "decision", x: 220, y: 610, w: 210, h: 78, text: ["guess < secret ?"], line: 9 },
-        { type: "io", x: 90, y: 730, w: 160, h: 50, text: ["ทายต่ำไป"], line: 10 },
-        { type: "io", x: 380, y: 730, w: 150, h: 50, text: ["ทายสูงไป"], line: 12 }
-      ], edges: [
-        { points: [[220,50],[220,90]] },
-        { points: [[220,140],[220,182]] },
-        { points: [[220,228],[220,275]] },
-        { points: [[220,325],[220,367]] },
-        { points: [[220,413],[220,451]] },
-        { points: [[325,490],[380,490],[380,563]], label: "ใช่", labelPos: [360,485] },
-        { points: [[380,617],[380,655]] },
-        { points: [[220,529],[220,571]], label: "ไม่", labelPos: [237,552] },
-        { points: [[115,610],[90,610],[90,705]], label: "ใช่", labelPos: [103,605] },
-        { points: [[325,610],[430,610],[430,690],[380,690],[380,703]], label: "ไม่", labelPos: [378,605] },
-        { points: [[90,755],[90,800],[220,800],[220,325]], label: "กลับไปทายใหม่", labelPos: [155,800] },
-        { points: [[380,755],[380,800],[220,800],[220,325]] }
-      ]},
-      quiz: { q: "โปรแกรมจะออกจากลูป while True ได้อย่างไร?", options: ["เมื่อ attempts ครบ 20 ครั้ง", "เมื่อ guess เท่ากับ secret แล้วเจอ break", "เมื่อผู้ใช้กด Ctrl+C เท่านั้น", "หลังผ่านไป 1 นาที"], correct: 1,
-        explain: "while True วนซ้ำไม่จบเอง ต้องมี break ในเงื่อนไข guess == secret เพื่อหลุดออกจากลูป" }
+      blurb: "รวมทุกอย่างที่เรียนมาเข้าด้วยกัน: import, while, if/elif/else, ตัวแปร และ if ซ้อน if เพื่อสร้างเกมทายเลข",
+      examples: [
+        {
+          title: "ตัวอย่างที่ 1: เกมทายเลขพื้นฐาน",
+          code: 'import random\nsecret = random.randint(1, 20)\nattempts = 0\nwhile True:\n    guess = int(input("ทายเลข 1-20: "))\n    attempts += 1\n    if guess == secret:\n        print(f"ถูกต้อง! ใช้ {attempts} ครั้ง")\n        break\n    elif guess < secret:\n        print("ทายต่ำไป")\n    else:\n        print("ทายสูงไป")',
+          flow: { w: 480, h: 840, nodes: [
+            { type: "start", x: 220, y: 30, w: 140, h: 40, text: "เริ่มต้น" },
+            { type: "process", x: 220, y: 115, w: 260, h: 50, text: ["สุ่มเลขลับ 1-20", "secret = random.randint(1,20)"], line: [0,1] },
+            { type: "process", x: 220, y: 205, w: 190, h: 46, text: ["attempts = 0"], line: 2 },
+            { type: "io", x: 220, y: 300, w: 240, h: 50, text: ["รับค่าที่ทาย", "guess = int(input(...))"], line: 4 },
+            { type: "process", x: 220, y: 390, w: 190, h: 46, text: ["attempts += 1"], line: 5 },
+            { type: "decision", x: 220, y: 490, w: 210, h: 78, text: ["guess == secret ?"], line: 6 },
+            { type: "io", x: 380, y: 590, w: 190, h: 54, text: ["แสดงผลถูกต้อง", "print(f\"ถูกต้อง!...\")"], line: 7 },
+            { type: "end", x: 380, y: 675, w: 140, h: 40, text: "จบ", line: 8 },
+            { type: "decision", x: 220, y: 610, w: 210, h: 78, text: ["guess < secret ?"], line: 9 },
+            { type: "io", x: 90, y: 730, w: 160, h: 50, text: ["ทายต่ำไป"], line: 10 },
+            { type: "io", x: 380, y: 730, w: 150, h: 50, text: ["ทายสูงไป"], line: 12 }
+          ], edges: [
+            { points: [[220,50],[220,90]] },
+            { points: [[220,140],[220,182]] },
+            { points: [[220,228],[220,275]] },
+            { points: [[220,325],[220,367]] },
+            { points: [[220,413],[220,451]] },
+            { points: [[325,490],[380,490],[380,563]], label: "ใช่", labelPos: [360,485] },
+            { points: [[380,617],[380,655]] },
+            { points: [[220,529],[220,571]], label: "ไม่", labelPos: [237,552] },
+            { points: [[115,610],[90,610],[90,705]], label: "ใช่", labelPos: [103,605] },
+            { points: [[325,610],[430,610],[430,690],[380,690],[380,703]], label: "ไม่", labelPos: [378,605] },
+            { points: [[90,755],[90,800],[220,800],[220,325]], label: "กลับไปทายใหม่", labelPos: [155,800] },
+            { points: [[380,755],[380,800],[220,800],[220,325]] }
+          ]},
+          quiz: { q: "โปรแกรมจะออกจากลูป while True ได้อย่างไร?", options: ["เมื่อ attempts ครบ 20 ครั้ง", "เมื่อ guess เท่ากับ secret แล้วเจอ break", "เมื่อผู้ใช้กด Ctrl+C เท่านั้น", "หลังผ่านไป 1 นาที"], correct: 1,
+            explain: "while True วนซ้ำไม่จบเอง ต้องมี break ในเงื่อนไข guess == secret เพื่อหลุดออกจากลูป" }
+        },
+        {
+          title: "ตัวอย่างที่ 2: โบนัส — if ซ้อน if ให้คำใบ้ระยะใกล้/ไกล",
+          code: 'import random\nsecret = random.randint(1, 20)\nguess = int(input("ทายเลข 1-20: "))\ndiff = abs(guess - secret)\nif guess == secret:\n    print("ถูกต้อง!")\nelse:\n    if diff <= 3:\n        print("ใกล้เคียงมาก ลองใหม่")\n    else:\n        print("ยังห่างอยู่ ลองใหม่")',
+          steps: [
+            { type: "start", text: "เริ่มต้น" },
+            { type: "process", text: ["สุ่มเลขลับ 1-20"], line: [0,1] },
+            { type: "io", text: ["รับค่าที่ทาย"], line: 2 },
+            { type: "process", text: ["คำนวณส่วนต่าง diff"], line: 3 },
+            { type: "if", text: ["guess == secret ?"], line: 4,
+              then: [ { type: "io", text: ["แสดงถูกต้อง!"], line: 5 } ],
+              else: [
+                { type: "if", text: ["diff <= 3 ?"], line: 7,
+                  then: [ { type: "io", text: ["แสดงใกล้เคียงมาก"], line: 8 } ],
+                  else: [ { type: "io", text: ["แสดงยังห่างอยู่"], line: 10 } ]
+                }
+              ]
+            },
+            { type: "end", text: "จบ" }
+          ],
+          quiz: { q: "ถ้าเลขลับคือ 15 และผู้ใช้ทาย 13 จะได้คำใบ้ใด?", options: ["ถูกต้อง!", "ใกล้เคียงมาก ลองใหม่", "ยังห่างอยู่ ลองใหม่", "ไม่มีคำใบ้"], correct: 1,
+            explain: "|13-15|=2 ซึ่ง <=3 จึงได้คำใบ้ 'ใกล้เคียงมาก ลองใหม่'" }
+        }
+      ]
     }
   ];
 
@@ -801,112 +1311,131 @@
     section.className = "lesson";
     section.id = "lesson-" + lesson.id;
 
-    var caption = "ผังงานบทที่ " + n + ": " + lesson.title;
+    var examplesHtml = lesson.examples.map(function (ex, exIdx) {
+      var flow = ex.flow || layoutFlow(ex.steps);
+      var caption = "ผังงานบทที่ " + n + ": " + lesson.title + " — " + ex.title;
+      var arrowId = "arrow-" + lesson.id + "-" + exIdx;
+      return (
+        '<div class="example" data-ex="' + exIdx + '">' +
+          (exIdx > 0 ? '<h3 class="example-title">' + ex.title + '</h3>' : '') +
+          '<div class="panels">' +
+            '<div class="panel"><div class="panel-label">ผังงาน</div><div class="flow-wrap">' + buildFlow(flow, arrowId, caption) + '</div></div>' +
+            '<div class="panel code-panel"><div class="panel-label">code.py</div><pre><code>' + renderCode(ex.code) + '</code></pre></div>' +
+          '</div>' +
+          '<div class="quiz" data-lesson="' + lesson.id + '" data-ex="' + exIdx + '">' +
+            '<div class="quiz-label">ลองคิดดู</div>' +
+            '<div class="quiz-q">' + ex.quiz.q + '</div>' +
+            '<div class="quiz-options"></div>' +
+            '<div class="quiz-feedback"></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
 
     section.innerHTML =
       '<div class="lesson-head"><span class="lesson-num">0' + n + '</span><h2>' + lesson.title + '</h2></div>' +
       '<p class="lesson-blurb">' + lesson.blurb + '</p>' +
-      '<div class="panels">' +
-        '<div class="panel"><div class="panel-label">ผังงาน</div><div class="flow-wrap">' + buildFlow(lesson.flow, "arrow-" + lesson.id, caption) + '</div></div>' +
-        '<div class="panel code-panel"><div class="panel-label">code.py</div><pre><code>' + renderCode(lesson.code) + '</code></pre></div>' +
-      '</div>' +
-      '<div class="quiz" data-lesson="' + lesson.id + '">' +
-        '<div class="quiz-label">ลองคิดดู</div>' +
-        '<div class="quiz-q">' + lesson.quiz.q + '</div>' +
-        '<div class="quiz-options"></div>' +
-        '<div class="quiz-feedback"></div>' +
-      '</div>';
+      examplesHtml;
 
     lessonsRoot.appendChild(section);
 
-    var optsRoot = section.querySelector(".quiz-options");
-    lesson.quiz.options.forEach(function (opt, oi) {
-      var btn = document.createElement("button");
-      btn.className = "quiz-opt";
-      btn.type = "button";
-      btn.textContent = opt;
-      btn.addEventListener("click", function () {
-        var allBtns = optsRoot.querySelectorAll(".quiz-opt");
-        allBtns.forEach(function (b) { b.disabled = true; });
-        var feedback = section.querySelector(".quiz-feedback");
-        var isCorrect = oi === lesson.quiz.correct;
-        if (isCorrect) {
-          btn.classList.add("correct");
-          feedback.className = "quiz-feedback show ok";
-          feedback.textContent = "ถูกต้อง — " + lesson.quiz.explain;
-          markDone(idx);
-        } else {
-          btn.classList.add("wrong");
-          allBtns[lesson.quiz.correct].classList.add("correct");
-          feedback.className = "quiz-feedback show bad";
-          feedback.textContent = "ยังไม่ถูก — " + lesson.quiz.explain;
-        }
+    section.querySelectorAll(".example").forEach(function (exEl) {
+      var exIdx = Number(exEl.getAttribute("data-ex"));
+      var ex = lesson.examples[exIdx];
+
+      var optsRoot = exEl.querySelector(".quiz-options");
+      ex.quiz.options.forEach(function (opt, oi) {
+        var btn = document.createElement("button");
+        btn.className = "quiz-opt";
+        btn.type = "button";
+        btn.textContent = opt;
+        btn.addEventListener("click", function () {
+          var allBtns = optsRoot.querySelectorAll(".quiz-opt");
+          allBtns.forEach(function (b) { b.disabled = true; });
+          var feedback = exEl.querySelector(".quiz-feedback");
+          var isCorrect = oi === ex.quiz.correct;
+          if (isCorrect) {
+            btn.classList.add("correct");
+            feedback.className = "quiz-feedback show ok";
+            feedback.textContent = "ถูกต้อง — " + ex.quiz.explain;
+            markDone(lesson.id, exIdx);
+          } else {
+            btn.classList.add("wrong");
+            allBtns[ex.quiz.correct].classList.add("correct");
+            feedback.className = "quiz-feedback show bad";
+            feedback.textContent = "ยังไม่ถูก — " + ex.quiz.explain;
+          }
+        });
+        optsRoot.appendChild(btn);
       });
-      optsRoot.appendChild(btn);
-    });
 
-    /* sync flow <-> code */
-    var svgEl = section.querySelector(".flow-wrap svg");
-    var codeLines = section.querySelectorAll(".code-line");
+      /* sync flow <-> code, scoped to this example */
+      var svgEl = exEl.querySelector(".flow-wrap svg");
+      var codeLines = exEl.querySelectorAll(".code-line");
 
-    function clearActive() {
-      svgEl.querySelectorAll(".fc-node.active").forEach(function (g) { g.classList.remove("active"); });
-      codeLines.forEach(function (l) { l.classList.remove("active"); });
-    }
-
-    function activateLine(lineSpec) {
-      var lines = String(lineSpec).split(",").map(function (s) { return s.trim(); });
-      codeLines.forEach(function (l) {
-        if (lines.indexOf(l.getAttribute("data-line")) !== -1) l.classList.add("active");
-      });
-    }
-
-    function activateNodesForLine(lineIdx) {
-      svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
-        var spec = g.getAttribute("data-line").split(",");
-        if (spec.indexOf(String(lineIdx)) !== -1) g.classList.add("active");
-      });
-    }
-
-    svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
-      function trigger() {
-        clearActive();
-        g.classList.add("active");
-        activateLine(g.getAttribute("data-line"));
+      function clearActive() {
+        svgEl.querySelectorAll(".fc-node.active").forEach(function (g) { g.classList.remove("active"); });
+        codeLines.forEach(function (l) { l.classList.remove("active"); });
       }
-      g.addEventListener("click", trigger);
-      g.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trigger(); }
-      });
-    });
 
-    codeLines.forEach(function (l) {
-      l.addEventListener("click", function () {
-        clearActive();
-        l.classList.add("active");
-        activateNodesForLine(l.getAttribute("data-line"));
+      function activateLine(lineSpec) {
+        var lines = String(lineSpec).split(",").map(function (s) { return s.trim(); });
+        codeLines.forEach(function (l) {
+          if (lines.indexOf(l.getAttribute("data-line")) !== -1) l.classList.add("active");
+        });
+      }
+
+      function activateNodesForLine(lineIdx) {
+        svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
+          var spec = g.getAttribute("data-line").split(",");
+          if (spec.indexOf(String(lineIdx)) !== -1) g.classList.add("active");
+        });
+      }
+
+      svgEl.querySelectorAll(".fc-node[data-line]").forEach(function (g) {
+        function trigger() {
+          clearActive();
+          g.classList.add("active");
+          activateLine(g.getAttribute("data-line"));
+        }
+        g.addEventListener("click", trigger);
+        g.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trigger(); }
+        });
+      });
+
+      codeLines.forEach(function (l) {
+        l.addEventListener("click", function () {
+          clearActive();
+          l.classList.add("active");
+          activateNodesForLine(l.getAttribute("data-line"));
+        });
       });
     });
   });
 
   /* ---------------- progress ---------------- */
 
-  var STORAGE_KEY = "py-flowchart-course-progress-v1";
+  var STORAGE_KEY = "py-flowchart-course-progress-v2";
   var done = {};
   try { done = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) { done = {}; }
 
+  function lessonDone(lesson) {
+    return lesson.examples.every(function (ex, exIdx) { return !!done[lesson.id + "::" + exIdx]; });
+  }
+
   function updateProgressUI() {
-    var count = Object.keys(done).filter(function (k) { return done[k]; }).length;
+    var count = LESSONS.filter(lessonDone).length;
     document.getElementById("progress-count").textContent = count + "/" + LESSONS.length;
     document.getElementById("progress-fill").style.width = Math.round((count / LESSONS.length) * 100) + "%";
     LESSONS.forEach(function (lesson, idx) {
       var link = navlist.querySelectorAll(".navlink")[idx];
-      link.classList.toggle("done", !!done[lesson.id]);
+      link.classList.toggle("done", lessonDone(lesson));
     });
   }
 
-  function markDone(idx) {
-    done[LESSONS[idx].id] = true;
+  function markDone(lessonId, exIdx) {
+    done[lessonId + "::" + exIdx] = true;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(done)); } catch (e) {}
     updateProgressUI();
   }
